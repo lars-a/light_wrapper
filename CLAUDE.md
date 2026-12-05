@@ -19,7 +19,7 @@ Sprache:
   - `translations/de.json` und `en.json`: bei jedem neuen Feld **beide** pflegen.
   - `brand/icon.png` (256 px) und `icon@2x.png` (512 px): Icon, das Home Assistant ab 2026.3 anzeigt. Quelle ist `assets/icon.svg`; nach Änderungen beide PNGs neu rendern (z. B. mit `cairosvg`).
 - Logging: je Modul `_LOGGER = logging.getLogger(__name__)`, Meldungen auf Englisch, fast alles `debug`; `warning` nur für Fehler, die sonst niemand sieht (z. B. der zweite Farbtemperatur-Befehl als Task). **Bei jeder neuen oder geänderten Funktion passende Logger-Aufrufe mit einbauen**: Entscheidungen (was wird angewendet, übersprungen, warum), Befehle an Mitglieder, Änderungen an Register/Speicher, Reloads, Workarounds. Meldungen mit Kontext (Entity-ID der Gruppe bzw. des Mitglieds, Werte) und mit `%s`-Platzhaltern statt f-Strings. Nicht in Pfaden loggen, die bei jeder Zustandsänderung laufen (z. B. `_async_update_group_state`, `member_capabilities`), außer bei echten Änderungen. Wenn sich Gegenstand der Debug-Meldungen erweitert, den Abschnitt „Debug logging“/„Debug-Protokollierung“ in beiden READMEs anpassen.
-- `tests/`: pytest mit `pytest-homeassistant-custom-component`.
+- `tests/`: pytest mit `pytest-homeassistant` (offizielles Test-Paket von Home Assistant, Version = Home-Assistant-Version, Hilfsfunktionen aus `pytest_homeassistant.common`). **Nicht** `pytest-homeassistant-custom-component` verwenden: wird seit HA 2026.10 nicht mehr aktualisiert und läuft mit 2026.12 nicht.
 - `hacs.json`: HACS installiert die ZIP-Datei aus dem Release (`zip_release`). Mindestversion Home Assistant 2025.3.0 (Untereinträge mit Entitäten und Bearbeiten-Dialog).
 
 ## manifest.json

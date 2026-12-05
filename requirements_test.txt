@@ -1,2 +1,3 @@
-# Bringt die passende Home-Assistant-Version, pytest und alle Test-Fixtures mit.
-pytest-homeassistant-custom-component
+# Official test package of Home Assistant; its version matches the Home Assistant version it brings.
+pytest-homeassistant
+pytest-timeout
