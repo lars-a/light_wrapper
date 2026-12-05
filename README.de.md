@@ -56,7 +56,7 @@ Neue Versionen erscheinen unter **Einstellungen → Updates** bzw. im Marketplac
 
 Den Ordner `custom_components/light_wrapper` nach `<config>/custom_components/light_wrapper` kopieren, Home Assistant neu starten und weiter mit Schritt 4 („Integration einrichten“).
 
-Benötigt Home Assistant 2025.3 oder neuer. Das Icon der Integration (`custom_components/light_wrapper/brand/`) zeigt Home Assistant ab Version 2026.3 an; ältere Versionen zeigen stattdessen einen Platzhalter.
+Benötigt Home Assistant 2026.6 oder neuer.
 
 ## Was angelegt wird
 
