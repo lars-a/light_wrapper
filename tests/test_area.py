@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_ENTITIES, CONF_NAME, MAJOR_VERSION, MINOR_VERSION
+from homeassistant.const import CONF_ENTITIES, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
@@ -42,10 +42,9 @@ async def test_new_group_gets_area(hass: HomeAssistant) -> None:
 
     assert result["data"][CONF_AREA] == area.id
     assert _device(hass, entry).area_id == area.id
-    # The entity ID is built with the area right away (Home Assistant 2026.6 and later)
+    # The entity ID is built with the area right away
     entity_id = er.async_get(hass).async_get_entity_id("light", DOMAIN, group_id(entry))
-    with_area = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 6)
-    assert entity_id == ("light.kuche_deckenlicht" if with_area else "light.deckenlicht")
+    assert entity_id == "light.kuche_deckenlicht"
 
 
 async def test_new_group_without_area(hass: HomeAssistant) -> None:
