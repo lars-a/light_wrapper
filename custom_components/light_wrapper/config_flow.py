@@ -351,7 +351,8 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        entry = self._get_entry()
+        # _get_entry() of subentry flows is missing in 2025.3
+        entry = self.hass.config_entries.async_get_known_entry(self.handler[0])
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
