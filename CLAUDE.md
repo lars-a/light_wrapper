@@ -34,6 +34,7 @@ Sprache:
 - Die Lichter in den Tests sind simulierte Zustände; Aufrufe an die Mitglieder werden abgefangen (`member_calls` in `tests/conftest.py`).
 - GitHub Actions (`.github/workflows/validate.yml`) führt bei jedem Push HACS-Prüfung, Hassfest und `pytest -v --timeout=60` aus. Das ist der maßgebliche Test.
 - Größere Änderungen zuerst auf einen eigenen Branch pushen und erst bei grünen Tests nach `main` übernehmen.
+- **Vor jedem Commit auf `main` den Nutzer fragen** (auch Merge, Fast-Forward, Cherry-Pick und der Push danach). Auf eigenen Branches committen und pushen ist ohne Rückfrage erlaubt. Eine Zustimmung gilt nur für die jeweilige Änderung.
 
 ## Release (damit HACS ein Update anbietet)
 
