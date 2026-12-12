@@ -471,7 +471,7 @@ async def test_group_dialog_sections(hass: HomeAssistant) -> None:
 
     for result in (await _add_group_flow(hass, entry), await _reconfigure_flow(hass, entry)):
         keys = [str(key) for key in result["data_schema"].schema]
-        assert keys[-3:] == ["lights", "defaults", "motion"]
+        assert keys[-4:] == ["lights", "defaults", "motion", "wakeup"]
         fields = form_fields(result)
         assert CONF_ENTITIES in fields
         assert CONF_HIDE_MEMBERS in fields
