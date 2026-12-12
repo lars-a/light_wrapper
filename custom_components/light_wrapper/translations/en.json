@@ -248,6 +248,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "wakeup_active": {
+        "name": "Wake-up light active"
+      }
+    },
     "number": {
       "default_brightness": {
         "name": "Default brightness"

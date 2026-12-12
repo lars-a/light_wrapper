@@ -21,6 +21,7 @@ from homeassistant.const import (
     STATE_ON,
 )
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed, mock_restore_cache
@@ -37,6 +38,7 @@ from custom_components.light_wrapper.const import (
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
     CONF_WAKEUP_SECTION,
+    DOMAIN,
     SUBENTRY_TYPE_GROUP,
 )
 from custom_components.light_wrapper.wakeup import ATTR_WAKEUP_ACTIVE
@@ -78,6 +80,13 @@ def clock():
 
 def _calls(member_calls) -> list[tuple[str, list[str], dict[str, Any]]]:
     return [(call.args[1], list(call.args[2]), dict(call.args[3])) for call in member_calls.call_args_list]
+
+
+def _active_sensor(hass: HomeAssistant, entry) -> str | None:
+    """Entity ID of the "Wake-up light active" sensor of the only group."""
+    return er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{group_id(entry)}_wakeup_active"
+    )
 
 
 async def _advance(hass: HomeAssistant, clock: Clock, seconds: float) -> None:
@@ -128,7 +137,9 @@ async def _setup(
 
 
 async def test_wakeup_brightens_until_alarm(hass: HomeAssistant, clock, member_calls) -> None:
-    _entry, alarm = await _setup(hass, clock)
+    entry, alarm = await _setup(hass, clock)
+    sensor = _active_sensor(hass, entry)
+    assert hass.states.get(sensor).state == STATE_OFF
 
     # Nothing before the start (alarm - 30 min)
     await _advance(hass, clock, 9 * 60)
@@ -143,6 +154,7 @@ async def test_wakeup_brightens_until_alarm(hass: HomeAssistant, clock, member_c
     assert 2200 <= data["color_temp_kelvin"] <= 2220
     assert "transition" not in data
     assert hass.states.get(WRAPPER_ID).attributes[ATTR_WAKEUP_ACTIVE] is True
+    assert hass.states.get(sensor).state == STATE_ON
     set_member(hass, LIGHT, "on", features=TRANSITION, brightness=data["brightness"])
     await hass.async_block_till_done()
 
@@ -158,6 +170,7 @@ async def test_wakeup_brightens_until_alarm(hass: HomeAssistant, clock, member_c
     # End values at the alarm time
     assert (brightness[-1], kelvin[-1]) == (255, 4000)
     assert hass.states.get(WRAPPER_ID).attributes[ATTR_WAKEUP_ACTIVE] is False
+    assert hass.states.get(sensor).state == STATE_OFF
 
     # Stays on and sends nothing more
     member_calls.reset_mock()
@@ -212,8 +225,9 @@ async def test_already_on_is_left_alone(hass: HomeAssistant, clock, member_calls
 
 
 async def test_turning_off_stops(hass: HomeAssistant, clock, member_calls) -> None:
-    await _setup(hass, clock, alarm_in=20)
+    entry, _alarm = await _setup(hass, clock, alarm_in=20)
     assert member_calls.call_count == 1
+    assert hass.states.get(_active_sensor(hass, entry)).state == STATE_ON
     set_member(hass, LIGHT, "on", features=TRANSITION, brightness=80)
     await hass.async_block_till_done()
     await _advance(hass, clock, 16)
@@ -221,6 +235,7 @@ async def test_turning_off_stops(hass: HomeAssistant, clock, member_calls) -> No
     set_member(hass, LIGHT, "off", features=TRANSITION)
     await hass.async_block_till_done()
     assert hass.states.get(WRAPPER_ID).attributes[ATTR_WAKEUP_ACTIVE] is False
+    assert hass.states.get(_active_sensor(hass, entry)).state == STATE_OFF
     member_calls.reset_mock()
     await _run_until(hass, clock, clock.now + timedelta(minutes=5))
     assert member_calls.call_count == 0
@@ -378,6 +393,7 @@ async def test_no_wakeup_entities_without_sensor(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
     entry = await setup_wrapper(hass, [LIGHT])
     assert switch_entity_id(hass, entry, CONF_WAKEUP_ENABLED) is None
+    assert _active_sensor(hass, entry) is None
     for key in (CONF_WAKEUP_DURATION, CONF_WAKEUP_BRIGHTNESS_START, CONF_WAKEUP_COLOR_TEMP_END):
         assert number_entity_id(hass, entry, key) is None
 

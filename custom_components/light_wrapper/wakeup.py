@@ -151,7 +151,6 @@ class WakeupController:
         self._unsub_state: CALLBACK_TYPE | None = None
         self._start_timer: CALLBACK_TYPE | None = None
         self._step_timer: CALLBACK_TYPE | None = None
-        self._active = False
         # The group was on since the last wake-up began (turning it off then
         # stops a running wake-up)
         self._seen_on = False
@@ -162,7 +161,7 @@ class WakeupController:
 
     @property
     def active(self) -> bool:
-        return self._active
+        return self._data.wakeup_active
 
     @property
     def _settings(self) -> WakeupSettings:
@@ -209,7 +208,7 @@ class WakeupController:
         self._async_cancel_start()
         self._async_cancel_step()
         # No state write: the entity is being removed
-        self._active = False
+        self._data.async_set_wakeup_active(False)
 
     # ----------------------------------------------------------------- events
 
@@ -250,11 +249,11 @@ class WakeupController:
     def async_settings_changed(self) -> None:
         """Settings changed without a reload: apply them to a running or scheduled wake-up."""
         if not self._settings.enabled:
-            if self._active:
+            if self._data.wakeup_active:
                 _LOGGER.debug("%s: wake-up light paused, stopping", self._light.entity_id)
                 self._async_stop_ramp(log=False)
             return
-        if self._active:
+        if self._data.wakeup_active:
             self._async_cancel_step()
             self._async_step()
         elif self._alarm_valid:
@@ -269,7 +268,7 @@ class WakeupController:
         elif is_on is False and self._seen_on:
             self._seen_on = False
             self._lit = False
-            if self._active:
+            if self._data.wakeup_active:
                 _LOGGER.debug(
                     "%s: turned off during the wake-up, stopping it", self._light.entity_id
                 )
@@ -348,7 +347,7 @@ class WakeupController:
             _LOGGER.debug("%s: already on, no wake-up", entity_id)
             return
         _LOGGER.debug("%s: wake-up for alarm %s begins", entity_id, self._alarm)
-        self._active = True
+        self._data.async_set_wakeup_active(True)
         self._lit = True
         self._seen_on = bool(self._light.is_on)
         self._last_sent = None
@@ -360,7 +359,7 @@ class WakeupController:
         """Send the next step; each step glides (transition) to the value at its end."""
         self._step_timer = None
         alarm = self._alarm
-        if not self._active or alarm is None:
+        if not self._data.wakeup_active or alarm is None:
             return
         settings = self._settings
         now = _utcnow()
@@ -392,11 +391,11 @@ class WakeupController:
     @callback
     def _async_stop_ramp(self, *, log: bool = True) -> None:
         self._async_cancel_step()
-        if not self._active:
+        if not self._data.wakeup_active:
             return
         if log:
             _LOGGER.debug("%s: wake-up stopped", self._light.entity_id)
-        self._active = False
+        self._data.async_set_wakeup_active(False)
         self._light.async_write_ha_state()
 
     @callback

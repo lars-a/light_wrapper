@@ -51,7 +51,12 @@ from .const import (
     TRANSITION_STEP,
 )
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.SWITCH]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.SWITCH,
+]
 # The "Global settings" entry only has number entities
 GLOBAL_PLATFORMS: list[Platform] = [Platform.NUMBER]
 
@@ -73,7 +78,10 @@ class LightWrapperData:
     motion_enabled: bool = True
     # Wake-up light; None if the group has no alarm sensor
     wakeup: WakeupSettings | None = None
+    # A wake-up is running (state, not a setting; set by the wake-up controller)
+    wakeup_active: bool = False
     _listeners: list[Callable[[], None]] = field(default_factory=list)
+    _state_listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
     def async_add_listener(self, update_callback: Callable[[], None]) -> Callable[[], None]:
@@ -86,6 +94,29 @@ class LightWrapperData:
                 self._listeners.remove(update_callback)
 
         return _remove
+
+    @callback
+    def async_add_state_listener(
+        self, update_callback: Callable[[], None]
+    ) -> Callable[[], None]:
+        """Register a callback that is called when wakeup_active changes."""
+        self._state_listeners.append(update_callback)
+
+        @callback
+        def _remove() -> None:
+            if update_callback in self._state_listeners:
+                self._state_listeners.remove(update_callback)
+
+        return _remove
+
+    @callback
+    def async_set_wakeup_active(self, active: bool) -> None:
+        """Set whether a wake-up is running and notify the state listeners on a change."""
+        if active == self.wakeup_active:
+            return
+        self.wakeup_active = active
+        for update_callback in list(self._state_listeners):
+            update_callback()
 
     @callback
     def async_set_settings(

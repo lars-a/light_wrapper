@@ -74,6 +74,7 @@ Each light group gets a device with:
 | `number.<name>_motion_off_delay` | Off delay of the motion control in s (only with motion sensors) |
 | `number.<name>_motion_turn_on_below` | Motion only turns on below this illuminance, in lx (only with an illuminance sensor) |
 | `number.<name>_motion_turn_off_above` | Turns off above this illuminance, in lx (only with an illuminance sensor outside the room) |
+| `binary_sensor.<name>_wake_up_light_active` | On while the wake-up light is running (only with an alarm sensor) |
 | `switch.<name>_wake_up_light` | Pause or resume the wake-up light (only with an alarm sensor, on by default) |
 | `number.<name>_wake_up_duration` | Duration of the wake-up light in min (only with an alarm sensor) |
 | `number.<name>_wake_up_start_brightness` / `_end_brightness` | Start and end brightness of the wake-up light in % (only with an alarm sensor) |

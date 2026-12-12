@@ -74,6 +74,7 @@ Pro Lichtgruppe entsteht ein Gerät mit:
 | `number.<name>_bewegung_nachlaufzeit` | Nachlaufzeit der Bewegungssteuerung in s (nur mit Bewegungsmeldern) |
 | `number.<name>_bewegung_einschalten_unter` | Bewegung schaltet nur unter dieser Helligkeit ein, in lx (nur mit Lichtsensor) |
 | `number.<name>_bewegung_ausschalten_uber` | Schaltet über dieser Helligkeit aus, in lx (nur mit Lichtsensor außerhalb des Raums) |
+| `binary_sensor.<name>_lichtwecker_aktiv` | An, solange der Lichtwecker läuft (nur mit Weckzeit-Sensor) |
 | `switch.<name>_lichtwecker` | Lichtwecker pausieren oder fortsetzen (nur mit Weckzeit-Sensor, standardmäßig an) |
 | `number.<name>_lichtwecker_dauer` | Dauer des Lichtweckers in min (nur mit Weckzeit-Sensor) |
 | `number.<name>_lichtwecker_start_helligkeit` / `_end_helligkeit` | Start- und End-Helligkeit des Lichtweckers in % (nur mit Weckzeit-Sensor) |
