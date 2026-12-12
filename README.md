@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking an illuminance sensor and the room's covers into account.
+Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking an illuminance sensor and the room's covers into account, and works as a **wake-up light** that brightens slowly before an alarm.
 
 ## Installation
 
@@ -141,6 +141,17 @@ In the **Motion control** section of the group's dialog you can pick motion or p
 * **Covers** (optional): while one of the covers is not open (state `closed`, `closing` or `opening`; a partly open cover counts as open), the illuminance sensor is ignored: it counts as dark, and the group is not turned off because it is bright. Unavailable covers are not counted.
 * The **"Motion control"** switch pauses the motion control without changing its settings; a running off delay is cancelled. The off delay and thresholds can be changed with their number entities without a reload.
 
+## Wake-up light
+
+In the **Wake-up light** section of the group's dialog you can pick an **alarm sensor** (`sensor` with device class timestamp, for example the next alarm of the Home Assistant companion app). Without an alarm sensor the group has no wake-up light.
+
+* **Process:** the **duration** (1–60 min, 30 unless set otherwise) before the alarm, the group turns on with the **start brightness** and **start color temperature** and changes step by step (every 15 s, with a transition for lights that support it) to the **end brightness** and **end color temperature**, which it reaches at the alarm time. Afterwards it stays on. The color temperature only goes to lights that support it (limited to their range).
+* **Only when off:** if the group is already on at the start time (for example because you are already awake), the wake-up light does not start. A group that is still on from a previous wake-up counts as off.
+* **Turning off** the group stops a running wake-up light. Whether it is running is shown in the `wakeup_active` attribute of the light; a wake-up light that was running before a restart continues.
+* **Person at home** (optional, `person`, `device_tracker`, `binary_sensor` or `input_boolean`): the wake-up light only starts while it is `home` or `on`. Checked at the start time.
+* **Alarm changes:** a new alarm time schedules the wake-up light again. If its window has already begun, it starts at once at the point it would have reached by now. If the sensor becomes unavailable (no alarm set), a scheduled wake-up light is cancelled.
+* **Restart on a jump of** (optional, 0–60 min): a phone's alarm moves forward when you snooze and only jumps to the next day when you dismiss the alarm. Once the wake-up light has started, a new alarm time that is less than this much later than the previous one is ignored, so snoozing does not restart it. Without this value (0) every new alarm time restarts the wake-up light from the start values.
+
 ## Group state
 
 * **On** as soon as at least one member is on; **unavailable** if all members are unavailable.
@@ -155,7 +166,7 @@ In the **Motion control** section of the group's dialog you can pick motion or p
 
 ## Debug logging
 
-To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, reloads, decisions of the motion control), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
+To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, reloads, decisions of the motion control and the wake-up light), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
 
 ```yaml
 logger:

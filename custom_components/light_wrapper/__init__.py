@@ -30,6 +30,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .capabilities import async_keep_capabilities, async_setup_capabilities
 from .motion import MotionSettings, motion_enabled_from_options, motion_settings_from_options
+from .wakeup import WakeupSettings, wakeup_settings_from_options
 from .const import (
     CONF_APPLY_WHEN_ON,
     CONF_AREA,
@@ -70,6 +71,8 @@ class LightWrapperData:
     # Motion control; None if the group has no motion sensors
     motion: MotionSettings | None = None
     motion_enabled: bool = True
+    # Wake-up light; None if the group has no alarm sensor
+    wakeup: WakeupSettings | None = None
     _listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
@@ -92,6 +95,7 @@ class LightWrapperData:
         on_when_all_on: bool = DEFAULT_ON_WHEN_ALL_ON,
         motion: MotionSettings | None = None,
         motion_enabled: bool = True,
+        wakeup: WakeupSettings | None = None,
     ) -> None:
         """Replace the defaults and the behavior when on, then notify listeners."""
         self.defaults = defaults
@@ -99,6 +103,7 @@ class LightWrapperData:
         self.on_when_all_on = on_when_all_on
         self.motion = motion
         self.motion_enabled = motion_enabled
+        self.wakeup = wakeup
         for update_callback in list(self._listeners):
             update_callback()
 
@@ -181,6 +186,7 @@ def _group_settings(subentry: ConfigSubentry) -> LightWrapperData:
         on_when_all_on=on_when_all_on_from_options(subentry.data),
         motion=motion_settings_from_options(subentry.data),
         motion_enabled=motion_enabled_from_options(subentry.data),
+        wakeup=wakeup_settings_from_options(subentry.data),
     )
 
 
@@ -285,8 +291,9 @@ def _structure(entry: ConfigEntry) -> Hashable:
     """Everything that requires a reload when it changes.
 
     That is: which groups exist, their names and lights, which defaults are
-    enabled (the number entities depend on that) and which sensors and covers
-    the motion control uses (its entities and listeners depend on that).
+    enabled (the number entities depend on that), which sensors and covers
+    the motion control uses (its entities and listeners depend on that) and
+    the alarm sensor of the wake-up light.
     Pure value changes are not part of it.
     """
     return (
@@ -298,6 +305,7 @@ def _structure(entry: ConfigEntry) -> Hashable:
                 tuple(subentry.data.get(CONF_ENTITIES, [])),
                 frozenset(defaults_from_options(subentry.data)),
                 (motion.structure() if (motion := motion_settings_from_options(subentry.data)) else None),
+                (wakeup.structure() if (wakeup := wakeup_settings_from_options(subentry.data)) else None),
             )
             for subentry_id, subentry in group_subentries(entry).items()
         ),
@@ -403,7 +411,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
         )
 
     if _structure(entry) != runtime.structure:
-        _LOGGER.debug("%s: groups, lights, enabled defaults or motion sensors changed, reloading", entry.title)
+        _LOGGER.debug("%s: groups, lights, enabled defaults motion sensors or alarm sensor changed, reloading", entry.title)
         await hass.config_entries.async_reload(entry.entry_id)
         return
     _LOGGER.debug("%s: settings changed, applying without a reload", entry.title)
@@ -418,6 +426,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
             on_when_all_on_from_options(subentry.data),
             motion_settings_from_options(subentry.data),
             motion_enabled_from_options(subentry.data),
+            wakeup_settings_from_options(subentry.data),
         )
 
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Deutsch**
 
-Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei einen Lichtsensor und die Rollos des Raums.
+Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei einen Lichtsensor und die Rollos des Raums, und sie arbeitet als **Lichtwecker**, der vor einer Weckzeit langsam heller wird.
 
 ## Installation
 
@@ -141,6 +141,17 @@ Im Abschnitt **Bewegungssteuerung** des Gruppen-Dialogs wählst du Bewegungsmeld
 * **Rollos** (optional): Solange eines der Rollos nicht offen ist (Zustand `closed`, `closing` oder `opening`; ein teilweise geöffnetes Rollo gilt als offen), wird der Lichtsensor ignoriert: Es gilt als dunkel, und wegen Helligkeit wird nicht ausgeschaltet. Nicht verfügbare Rollos zählen nicht.
 * Der Schalter **„Bewegungssteuerung“** pausiert die Bewegungssteuerung, ohne ihre Einstellungen zu ändern; eine laufende Nachlaufzeit wird abgebrochen. Nachlaufzeit und Schwellwerte lassen sich über ihre Number-Entitäten ohne Neuladen ändern.
 
+## Lichtwecker
+
+Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sensor** (`sensor` mit Geräteklasse Zeitstempel, z. B. der nächste Wecker aus der Home-Assistant-Companion-App). Ohne Weckzeit-Sensor hat die Gruppe keinen Lichtwecker.
+
+* **Ablauf:** Die **Dauer** (1–60 min, sofern nicht anders eingestellt 30) vor der Weckzeit schaltet sich die Gruppe mit **Start-Helligkeit** und **Start-Farbtemperatur** ein und ändert sich schrittweise (alle 15 s, mit Übergang bei Lichtern, die das unterstützen) bis zur **End-Helligkeit** und **End-Farbtemperatur**, die sie zur Weckzeit erreicht. Danach bleibt sie an. Die Farbtemperatur geht nur an Lichter, die sie unterstützen (begrenzt auf ihren Bereich).
+* **Nur wenn aus:** Ist die Gruppe zum Startzeitpunkt schon an (z. B. weil du schon wach bist), startet der Lichtwecker nicht. Eine Gruppe, die noch von einem vorherigen Lichtwecker an ist, gilt als aus.
+* **Ausschalten** der Gruppe beendet einen laufenden Lichtwecker. Ob er läuft, zeigt das Attribut `wakeup_active` des Lichts; ein Lichtwecker, der vor einem Neustart lief, läuft danach weiter.
+* **Person zu Hause** (optional, `person`, `device_tracker`, `binary_sensor` oder `input_boolean`): Der Lichtwecker startet nur, wenn sie `home` bzw. `on` ist. Geprüft wird zum Startzeitpunkt.
+* **Änderungen der Weckzeit:** Eine neue Weckzeit plant den Lichtwecker neu. Hat ihr Zeitfenster schon begonnen, startet er sofort an der Stelle, die er bis jetzt erreicht hätte. Wird der Sensor nicht verfügbar (kein Wecker gestellt), entfällt ein geplanter Lichtwecker.
+* **Neustart ab Sprung um** (optional, 0–60 min): Der Wecker vom Handy springt beim Schlummern nach hinten und erst beim Abschalten auf den nächsten Tag. Hat der Lichtwecker schon begonnen, wird eine neue Weckzeit, die weniger als diesen Wert nach der vorherigen liegt, ignoriert; Schlummern startet ihn also nicht neu. Ohne diesen Wert (0) startet jede neue Weckzeit den Lichtwecker wieder mit den Startwerten.
+
 ## Zustand der Gruppe
 
 * **An**, sobald mindestens ein Mitglied an ist; **nicht verfügbar**, wenn alle Mitglieder nicht verfügbar sind.
@@ -155,7 +166,7 @@ Im Abschnitt **Bewegungssteuerung** des Gruppen-Dialogs wählst du Bewegungsmeld
 
 ## Debug-Protokollierung
 
-Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, Neuladen, Entscheidungen der Bewegungssteuerung), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
+Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, Neuladen, Entscheidungen von Bewegungssteuerung und Lichtwecker), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
 
 ```yaml
 logger:

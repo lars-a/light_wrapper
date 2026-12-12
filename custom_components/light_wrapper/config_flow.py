@@ -77,6 +77,25 @@ from .const import (
     MIN_TRANSITION,
     SUBENTRY_TYPE_GROUP,
     TRANSITION_STEP,
+    CONF_WAKEUP_ALARM_SENSOR,
+    CONF_WAKEUP_BRIGHTNESS_END,
+    CONF_WAKEUP_BRIGHTNESS_START,
+    CONF_WAKEUP_COLOR_TEMP_END,
+    CONF_WAKEUP_COLOR_TEMP_START,
+    CONF_WAKEUP_DURATION,
+    CONF_WAKEUP_PERSON,
+    CONF_WAKEUP_RESTART_JUMP,
+    CONF_WAKEUP_SECTION,
+    FALLBACK_WAKEUP_BRIGHTNESS_END,
+    FALLBACK_WAKEUP_BRIGHTNESS_START,
+    FALLBACK_WAKEUP_COLOR_TEMP_END,
+    FALLBACK_WAKEUP_COLOR_TEMP_START,
+    FALLBACK_WAKEUP_DURATION,
+    MAX_WAKEUP_DURATION,
+    MAX_WAKEUP_RESTART_JUMP,
+    MIN_WAKEUP_DURATION,
+    MIN_WAKEUP_RESTART_JUMP,
+    WAKEUP_PERSON_DOMAINS,
 )
 from .entity import clamp, color_temp_range
 
@@ -157,6 +176,44 @@ def _motion_schema() -> vol.Schema:
     )
 
 
+def _slider(low: float, high: float, step: float, unit: str) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=low,
+            max=high,
+            step=step,
+            unit_of_measurement=unit,
+            mode=selector.NumberSelectorMode.SLIDER,
+        )
+    )
+
+
+def _wakeup_schema(color_temp_bounds: tuple[int, int]) -> vol.Schema:
+    """Fields of the wake-up light section."""
+    brightness = _slider(MIN_BRIGHTNESS_PCT, MAX_BRIGHTNESS_PCT, 1, "%")
+    color_temp = _slider(color_temp_bounds[0], color_temp_bounds[1], 50, "K")
+    return vol.Schema(
+        {
+            vol.Optional(CONF_WAKEUP_ALARM_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="timestamp")
+            ),
+            vol.Optional(CONF_WAKEUP_RESTART_JUMP): _slider(
+                MIN_WAKEUP_RESTART_JUMP, MAX_WAKEUP_RESTART_JUMP, 1, "min"
+            ),
+            vol.Optional(CONF_WAKEUP_PERSON): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=WAKEUP_PERSON_DOMAINS)
+            ),
+            vol.Optional(CONF_WAKEUP_DURATION): _slider(
+                MIN_WAKEUP_DURATION, MAX_WAKEUP_DURATION, 1, "min"
+            ),
+            vol.Optional(CONF_WAKEUP_BRIGHTNESS_START): brightness,
+            vol.Optional(CONF_WAKEUP_BRIGHTNESS_END): brightness,
+            vol.Optional(CONF_WAKEUP_COLOR_TEMP_START): color_temp,
+            vol.Optional(CONF_WAKEUP_COLOR_TEMP_END): color_temp,
+        }
+    )
+
+
 def _lights_schema(exclude_entities: list[str]) -> vol.Schema:
     """Fields of the "Lights" section: members, icons and group state."""
     return vol.Schema(
@@ -218,6 +275,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
         (CONF_LIGHTS_SECTION, _lights_schema([])),
         (CONF_DEFAULTS_SECTION, _defaults_schema((MIN_COLOR_TEMP_KELVIN, MAX_COLOR_TEMP_KELVIN))),
         (CONF_MOTION_SECTION, _motion_schema()),
+        (CONF_WAKEUP_SECTION, _wakeup_schema((MIN_COLOR_TEMP_KELVIN, MAX_COLOR_TEMP_KELVIN))),
     )
 }
 
@@ -227,6 +285,7 @@ def _group_schema(
     color_temp_bounds: tuple[int, int],
     *,
     motion_collapsed: bool = True,
+    wakeup_collapsed: bool = True,
 ) -> vol.Schema:
     return vol.Schema(
         {
@@ -234,6 +293,9 @@ def _group_schema(
             vol.Optional(CONF_DEFAULTS_SECTION): section(_defaults_schema(color_temp_bounds)),
             vol.Optional(CONF_MOTION_SECTION): section(
                 _motion_schema(), {"collapsed": motion_collapsed}
+            ),
+            vol.Optional(CONF_WAKEUP_SECTION): section(
+                _wakeup_schema(color_temp_bounds), {"collapsed": wakeup_collapsed}
             ),
         }
     )
@@ -318,7 +380,67 @@ def _group_form_values(
     })
     if options.get(CONF_ILLUMINANCE_SENSOR):
         values[CONF_ILLUMINANCE_SENSOR] = options[CONF_ILLUMINANCE_SENSOR]
+    values.update({
+        CONF_WAKEUP_RESTART_JUMP: options.get(CONF_WAKEUP_RESTART_JUMP, 0),
+        CONF_WAKEUP_DURATION: options.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION),
+        CONF_WAKEUP_BRIGHTNESS_START: options.get(
+            CONF_WAKEUP_BRIGHTNESS_START, FALLBACK_WAKEUP_BRIGHTNESS_START
+        ),
+        CONF_WAKEUP_BRIGHTNESS_END: options.get(
+            CONF_WAKEUP_BRIGHTNESS_END, FALLBACK_WAKEUP_BRIGHTNESS_END
+        ),
+        CONF_WAKEUP_COLOR_TEMP_START: clamp(
+            options.get(CONF_WAKEUP_COLOR_TEMP_START, FALLBACK_WAKEUP_COLOR_TEMP_START),
+            color_temp_bounds,
+        ),
+        CONF_WAKEUP_COLOR_TEMP_END: clamp(
+            options.get(CONF_WAKEUP_COLOR_TEMP_END, FALLBACK_WAKEUP_COLOR_TEMP_END),
+            color_temp_bounds,
+        ),
+    })
+    for key in (CONF_WAKEUP_ALARM_SENSOR, CONF_WAKEUP_PERSON):
+        if options.get(key):
+            values[key] = options[key]
     return _nest(values)
+
+
+def _wakeup_options(
+    wakeup: Mapping[str, Any], color_temp_bounds: tuple[int, int]
+) -> tuple[dict[str, Any], str | None]:
+    """Convert the wake-up fields (flat form values) to settings; returns (settings, error).
+
+    Without an alarm sensor nothing is stored. The restart jump and the person
+    are only stored when set; the color temperatures are limited to the common
+    range of the lights.
+    """
+    sensor = wakeup.get(CONF_WAKEUP_ALARM_SENSOR) or None
+    person = wakeup.get(CONF_WAKEUP_PERSON) or None
+    if not sensor:
+        return {}, "wakeup_sensor_required" if person else None
+
+    options: dict[str, Any] = {
+        CONF_WAKEUP_ALARM_SENSOR: sensor,
+        CONF_WAKEUP_DURATION: int(wakeup.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION)),
+        CONF_WAKEUP_BRIGHTNESS_START: int(
+            wakeup.get(CONF_WAKEUP_BRIGHTNESS_START, FALLBACK_WAKEUP_BRIGHTNESS_START)
+        ),
+        CONF_WAKEUP_BRIGHTNESS_END: int(
+            wakeup.get(CONF_WAKEUP_BRIGHTNESS_END, FALLBACK_WAKEUP_BRIGHTNESS_END)
+        ),
+        CONF_WAKEUP_COLOR_TEMP_START: clamp(
+            int(wakeup.get(CONF_WAKEUP_COLOR_TEMP_START, FALLBACK_WAKEUP_COLOR_TEMP_START)),
+            color_temp_bounds,
+        ),
+        CONF_WAKEUP_COLOR_TEMP_END: clamp(
+            int(wakeup.get(CONF_WAKEUP_COLOR_TEMP_END, FALLBACK_WAKEUP_COLOR_TEMP_END)),
+            color_temp_bounds,
+        ),
+    }
+    if jump := int(wakeup.get(CONF_WAKEUP_RESTART_JUMP) or 0):
+        options[CONF_WAKEUP_RESTART_JUMP] = jump
+    if person:
+        options[CONF_WAKEUP_PERSON] = person
+    return options, None
 
 
 def _motion_options(motion: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
@@ -394,6 +516,12 @@ def _group_options(
     if motion_error and not errors:
         errors["base"] = motion_error
     options.update(motion)
+    wakeup, wakeup_error = _wakeup_options(
+        user_input, color_temp_range(hass, options[CONF_ENTITIES])
+    )
+    if wakeup_error and not errors:
+        errors["base"] = wakeup_error
+    options.update(wakeup)
     return options, errors
 
 
@@ -558,6 +686,7 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
                         [own_entity] if own_entity else [],
                         bounds,
                         motion_collapsed=not subentry.data.get(CONF_MOTION_SENSORS),
+                        wakeup_collapsed=not subentry.data.get(CONF_WAKEUP_ALARM_SENSOR),
                     ),
                 ),
                 user_input or _group_form_values(subentry.data, bounds),

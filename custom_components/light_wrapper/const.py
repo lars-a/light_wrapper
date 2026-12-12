@@ -127,3 +127,34 @@ TRANSITION_STEP = 0.1
 FALLBACK_BRIGHTNESS_PCT = 60
 FALLBACK_COLOR_TEMP_KELVIN = 3300
 FALLBACK_TRANSITION = 0.5
+
+# Wake-up light: before an alarm (timestamp sensor) the group slowly brightens
+# from a start to an end brightness and color temperature. All keys live in
+# subentry.data; they are collected in a section of the group dialog.
+CONF_WAKEUP_SECTION = "wakeup"
+CONF_WAKEUP_ALARM_SENSOR = "wakeup_alarm_sensor"
+# Optional (minutes, only stored when > 0): once a wake-up has started, a new
+# alarm time that is less than this much later than the previous one (e.g.
+# snooze in a phone's alarm app) does not restart the wake-up light
+CONF_WAKEUP_RESTART_JUMP = "wakeup_restart_jump"
+# Optional: the wake-up light only starts while this person/tracker is at home
+CONF_WAKEUP_PERSON = "wakeup_person"
+CONF_WAKEUP_DURATION = "wakeup_duration"
+CONF_WAKEUP_BRIGHTNESS_START = "wakeup_brightness_start"
+CONF_WAKEUP_BRIGHTNESS_END = "wakeup_brightness_end"
+CONF_WAKEUP_COLOR_TEMP_START = "wakeup_color_temp_start"
+CONF_WAKEUP_COLOR_TEMP_END = "wakeup_color_temp_end"
+WAKEUP_PERSON_DOMAINS = ["person", "device_tracker", "binary_sensor", "input_boolean"]
+# Value ranges and start values of the wake-up settings
+MIN_WAKEUP_RESTART_JUMP = 0
+MAX_WAKEUP_RESTART_JUMP = 60
+MIN_WAKEUP_DURATION = 1
+MAX_WAKEUP_DURATION = 60
+FALLBACK_WAKEUP_DURATION = 30
+FALLBACK_WAKEUP_BRIGHTNESS_START = 1
+FALLBACK_WAKEUP_BRIGHTNESS_END = 100
+FALLBACK_WAKEUP_COLOR_TEMP_START = 2200
+FALLBACK_WAKEUP_COLOR_TEMP_END = 4000
+# Seconds between two steps of the wake-up light (each step is sent with a
+# transition of this length to members that support transitions)
+WAKEUP_STEP_INTERVAL = 15

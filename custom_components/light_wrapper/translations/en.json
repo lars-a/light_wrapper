@@ -108,6 +108,30 @@
                 "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
                 "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
               }
+            },
+            "wakeup": {
+              "name": "Wake-up light",
+              "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
+              "data": {
+                "wakeup_alarm_sensor": "Alarm sensor",
+                "wakeup_restart_jump": "Restart on a jump of",
+                "wakeup_person": "Person at home",
+                "wakeup_duration": "Duration",
+                "wakeup_brightness_start": "Start brightness",
+                "wakeup_brightness_end": "End brightness",
+                "wakeup_color_temp_start": "Start color temperature",
+                "wakeup_color_temp_end": "End color temperature"
+              },
+              "data_description": {
+                "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
+                "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
+                "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
+                "wakeup_duration": "How long before the alarm the wake-up light begins.",
+                "wakeup_brightness_start": "Brightness at the beginning.",
+                "wakeup_brightness_end": "Brightness at the alarm time.",
+                "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
+                "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
+              }
             }
           }
         },
@@ -179,6 +203,30 @@
                 "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
                 "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
               }
+            },
+            "wakeup": {
+              "name": "Wake-up light",
+              "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
+              "data": {
+                "wakeup_alarm_sensor": "Alarm sensor",
+                "wakeup_restart_jump": "Restart on a jump of",
+                "wakeup_person": "Person at home",
+                "wakeup_duration": "Duration",
+                "wakeup_brightness_start": "Start brightness",
+                "wakeup_brightness_end": "End brightness",
+                "wakeup_color_temp_start": "Start color temperature",
+                "wakeup_color_temp_end": "End color temperature"
+              },
+              "data_description": {
+                "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
+                "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
+                "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
+                "wakeup_duration": "How long before the alarm the wake-up light begins.",
+                "wakeup_brightness_start": "Brightness at the beginning.",
+                "wakeup_brightness_end": "Brightness at the alarm time.",
+                "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
+                "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
+              }
             }
           }
         }
@@ -186,7 +234,8 @@
       "error": {
         "no_entities": "Please select at least one light.",
         "motion_sensor_required": "The illuminance sensor and covers need at least one motion sensor.",
-        "illuminance_thresholds": "\"Turn off above\" must be greater than \"Turn on below\"."
+        "illuminance_thresholds": "\"Turn off above\" must be greater than \"Turn on below\".",
+        "wakeup_sensor_required": "A person requires an alarm sensor."
       },
       "abort": {
         "reconfigure_successful": "The light group has been saved."

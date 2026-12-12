@@ -108,6 +108,30 @@
                 "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
                 "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
               }
+            },
+            "wakeup": {
+              "name": "Lichtwecker",
+              "description": "Optional. Macht die Gruppe vor einer Weckzeit langsam heller: Über die Dauer vor dem Alarm geht sie von Start- zu End-Helligkeit und -Farbtemperatur und bleibt danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker.",
+              "data": {
+                "wakeup_alarm_sensor": "Weckzeit-Sensor",
+                "wakeup_restart_jump": "Neustart ab Sprung um",
+                "wakeup_person": "Person zu Hause",
+                "wakeup_duration": "Dauer",
+                "wakeup_brightness_start": "Start-Helligkeit",
+                "wakeup_brightness_end": "End-Helligkeit",
+                "wakeup_color_temp_start": "Start-Farbtemperatur",
+                "wakeup_color_temp_end": "End-Farbtemperatur"
+              },
+              "data_description": {
+                "wakeup_alarm_sensor": "Leer: kein Lichtwecker. Sensor mit Zeitstempel, z. B. der nächste Wecker aus der Companion-App.",
+                "wakeup_restart_jump": "0: Jede neue Weckzeit startet den Lichtwecker neu. Sonst: Springt die Weckzeit nach dem Start um weniger als diesen Wert nach hinten (Schlummern), läuft der Lichtwecker nicht neu an; erst ein größerer Sprung (z. B. auf den nächsten Tag) plant ihn neu.",
+                "wakeup_person": "Optional. Der Lichtwecker startet nur, wenn diese Person zu Hause ist (Zustand „home“ bzw. „an“).",
+                "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker.",
+                "wakeup_brightness_start": "Helligkeit zu Beginn.",
+                "wakeup_brightness_end": "Helligkeit zur Weckzeit.",
+                "wakeup_color_temp_start": "Farbtemperatur zu Beginn; nur an Lichter, die Farbtemperatur unterstützen.",
+                "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen."
+              }
             }
           }
         },
@@ -179,6 +203,30 @@
                 "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
                 "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
               }
+            },
+            "wakeup": {
+              "name": "Lichtwecker",
+              "description": "Optional. Macht die Gruppe vor einer Weckzeit langsam heller: Über die Dauer vor dem Alarm geht sie von Start- zu End-Helligkeit und -Farbtemperatur und bleibt danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker.",
+              "data": {
+                "wakeup_alarm_sensor": "Weckzeit-Sensor",
+                "wakeup_restart_jump": "Neustart ab Sprung um",
+                "wakeup_person": "Person zu Hause",
+                "wakeup_duration": "Dauer",
+                "wakeup_brightness_start": "Start-Helligkeit",
+                "wakeup_brightness_end": "End-Helligkeit",
+                "wakeup_color_temp_start": "Start-Farbtemperatur",
+                "wakeup_color_temp_end": "End-Farbtemperatur"
+              },
+              "data_description": {
+                "wakeup_alarm_sensor": "Leer: kein Lichtwecker. Sensor mit Zeitstempel, z. B. der nächste Wecker aus der Companion-App.",
+                "wakeup_restart_jump": "0: Jede neue Weckzeit startet den Lichtwecker neu. Sonst: Springt die Weckzeit nach dem Start um weniger als diesen Wert nach hinten (Schlummern), läuft der Lichtwecker nicht neu an; erst ein größerer Sprung (z. B. auf den nächsten Tag) plant ihn neu.",
+                "wakeup_person": "Optional. Der Lichtwecker startet nur, wenn diese Person zu Hause ist (Zustand „home“ bzw. „an“).",
+                "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker.",
+                "wakeup_brightness_start": "Helligkeit zu Beginn.",
+                "wakeup_brightness_end": "Helligkeit zur Weckzeit.",
+                "wakeup_color_temp_start": "Farbtemperatur zu Beginn; nur an Lichter, die Farbtemperatur unterstützen.",
+                "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen."
+              }
             }
           }
         }
@@ -186,7 +234,8 @@
       "error": {
         "no_entities": "Bitte mindestens ein Licht auswählen.",
         "motion_sensor_required": "Für Lichtsensor und Rollos ist mindestens ein Bewegungsmelder nötig.",
-        "illuminance_thresholds": "„Ausschalten über“ muss größer als „Einschalten unter“ sein."
+        "illuminance_thresholds": "„Ausschalten über“ muss größer als „Einschalten unter“ sein.",
+        "wakeup_sensor_required": "Für eine Person ist ein Weckzeit-Sensor nötig."
       },
       "abort": {
         "reconfigure_successful": "Die Lichtgruppe wurde gespeichert."

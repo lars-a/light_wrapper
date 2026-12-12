@@ -73,6 +73,7 @@ from .const import (
 from .capabilities import member_capabilities
 from .entity import clamp, color_temp_range, device_info
 from .motion import ATTR_TURNED_ON_BY_MOTION, MotionController
+from .wakeup import ATTR_WAKEUP_ACTIVE, WakeupController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -206,7 +207,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
     """Light group that behaves like a regular light.
 
     The last state is only restored to remember whether the motion control
-    turned the group on.
+    turned the group on and whether a wake-up was running.
     """
 
     _attr_has_entity_name = True
@@ -226,6 +227,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
         # Pending second color temperature commands: entity_id -> cancel
         self._pending_color_temp: dict[str, Callable[[], None]] = {}
         self._motion: MotionController | None = None
+        self._wakeup: WakeupController | None = None
 
     # ----------------------------------------------------------------- lifecycle
 
@@ -235,6 +237,8 @@ class LightWrapperLight(LightEntity, RestoreEntity):
             self._async_update_group_state()
             if self._motion is not None:
                 self._motion.async_group_state_changed()
+            if self._wakeup is not None:
+                self._wakeup.async_group_state_changed()
             self.async_write_ha_state()
 
         self.async_on_remove(
@@ -247,14 +251,18 @@ class LightWrapperLight(LightEntity, RestoreEntity):
             self._async_update_group_state()
             if self._motion is not None:
                 self._motion.async_settings_changed()
+            if self._wakeup is not None:
+                self._wakeup.async_settings_changed()
             self.async_write_ha_state()
 
         self.async_on_remove(self._data.async_add_listener(_settings_changed))
         self.async_on_remove(lambda: self._async_cancel_color_temp(list(self._pending_color_temp)))
         self._async_update_group_state()
 
-        if self._data.motion is not None:
+        last_state = None
+        if self._data.motion is not None or self._data.wakeup is not None:
             last_state = await self.async_get_last_state()
+        if self._data.motion is not None:
             turned_on_by_motion = bool(
                 last_state is not None
                 and last_state.state == STATE_ON
@@ -266,6 +274,18 @@ class LightWrapperLight(LightEntity, RestoreEntity):
             )
             self.async_on_remove(self._motion.async_stop)
             self._motion.async_start()
+
+        if self._data.wakeup is not None:
+            # A wake-up that was running before the restart is continued
+            resume = bool(
+                last_state is not None
+                and last_state.state == STATE_ON
+                and self._attr_is_on
+                and last_state.attributes.get(ATTR_WAKEUP_ACTIVE)
+            )
+            self._wakeup = WakeupController(self.hass, self, self._data)
+            self.async_on_remove(self._wakeup.async_stop)
+            self._wakeup.async_start(resume=resume)
 
     # ----------------------------------------------------------------- state
 
@@ -284,6 +304,8 @@ class LightWrapperLight(LightEntity, RestoreEntity):
         attrs.update(self._data.defaults)
         if self._motion is not None:
             attrs[ATTR_TURNED_ON_BY_MOTION] = self._motion.turned_on_by_motion
+        if self._wakeup is not None:
+            attrs[ATTR_WAKEUP_ACTIVE] = self._wakeup.active
         return attrs
 
     @callback
@@ -401,15 +423,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
             color_temp,
             transition,
         )
-        # Members that are off and do not report color temperature support
-        # right now (it is only known from memory, see capabilities.py)
-        hiding = {
-            entity_id
-            for entity_id in self._entity_ids
-            if (state := self.hass.states.get(entity_id)) is not None
-            and state.state != STATE_ON
-            and ColorMode.COLOR_TEMP not in (state.attributes.get(ATTR_SUPPORTED_COLOR_MODES) or [])
-        }
+        hiding = self._members_hiding_color_temp()
         sent: dict[str, dict[str, Any]] = {}
 
         def payload(entity_id: str) -> dict[str, Any]:
@@ -434,6 +448,52 @@ class LightWrapperLight(LightEntity, RestoreEntity):
         for entity_id in hiding:
             if (kelvin := sent[entity_id].get(ATTR_COLOR_TEMP_KELVIN)) is not None:
                 self._async_send_color_temp_when_ready(entity_id, kelvin)
+
+    def _members_hiding_color_temp(self) -> set[str]:
+        """Members that are off and do not report color temperature support right now.
+
+        Their support is only known from memory (see capabilities.py).
+        """
+        return {
+            entity_id
+            for entity_id in self._entity_ids
+            if (state := self.hass.states.get(entity_id)) is not None
+            and state.state != STATE_ON
+            and ColorMode.COLOR_TEMP not in (state.attributes.get(ATTR_SUPPORTED_COLOR_MODES) or [])
+        }
+
+    async def async_wakeup_step(
+        self, brightness: int, kelvin: int, transition: float | None
+    ) -> None:
+        """One step of the wake-up light, sent to the members directly.
+
+        No defaults apply. The color temperature only goes to members that
+        support it (limited to their range), the transition only to members
+        that support transitions.
+        """
+        hiding = self._members_hiding_color_temp()
+        payloads: dict[str, dict[str, Any]] = {}
+        for entity_id in self._entity_ids:
+            data: dict[str, Any] = {ATTR_BRIGHTNESS: brightness}
+            if (member_kelvin := self._member_color_temp(entity_id, kelvin)) is not None:
+                data[ATTR_COLOR_TEMP_KELVIN] = member_kelvin
+            if transition is not None and self._member_supports_transition(entity_id):
+                data[ATTR_TRANSITION] = transition
+            payloads[entity_id] = data
+        _LOGGER.debug(
+            "%s: wake-up step (brightness %s, color temperature %s K, transition %s s)",
+            self.entity_id,
+            brightness,
+            kelvin,
+            transition,
+        )
+        self._async_cancel_color_temp(
+            [eid for eid, data in payloads.items() if ATTR_COLOR_TEMP_KELVIN in data]
+        )
+        await self._async_call_members(SERVICE_TURN_ON, payloads.__getitem__)
+        for entity_id in hiding:
+            if (member_kelvin := payloads[entity_id].get(ATTR_COLOR_TEMP_KELVIN)) is not None:
+                self._async_send_color_temp_when_ready(entity_id, member_kelvin)
 
     @callback
     def _async_send_color_temp_when_ready(self, entity_id: str, kelvin: int) -> None:
