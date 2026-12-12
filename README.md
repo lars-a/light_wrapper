@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group.
+Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking an illuminance sensor and the room's covers into account.
 
 ## Installation
 
@@ -70,6 +70,10 @@ Each light group gets a device with:
 | `number.<name>_default_transition_on` | Own transition when turning on, in s (only if enabled) |
 | `number.<name>_default_transition_off` | Own transition when turning off, in s (only if enabled) |
 | `switch.<name>_apply_defaults_when_on` | Apply defaults even if the group is already on (on by default, see below) |
+| `switch.<name>_motion_control` | Pause or resume the motion control (only with motion sensors, on by default) |
+| `number.<name>_motion_off_delay` | Off delay of the motion control in s (only with motion sensors) |
+| `number.<name>_motion_turn_on_below` | Motion only turns on below this illuminance, in lx (only with an illuminance sensor) |
+| `number.<name>_motion_turn_off_above` | Turns off above this illuminance, in lx (only with an illuminance sensor outside the room) |
 
 Entity IDs depend on the system language of Home Assistant; shown here for English.
 
@@ -124,6 +128,19 @@ A transition of 0 s is sent explicitly as `transition: 0`. This is not the same 
 * Some lights only report their capabilities (color temperature and its range, transitions, effects) while they are on, often not yet right after turning on. Light Wrapper remembers the capabilities each member reports while it is on, also across restarts, and always combines them with what the light currently reports. Removing a light from all groups resets them. Such a light gets the default color temperature and transition once it has been on with Light Wrapper loaded.
 * Such lights often also ignore the color temperature in the command that turns them on. Light Wrapper therefore waits until a light that was off reports its color temperature support again (at most 10 s). If it does not show the requested color temperature by then, it gets a second `turn_on` with only the color temperature. This happens in the background; a later command with a color, or turning the group off, cancels it. Lights that report their capabilities while off are not affected.
 
+## Motion control
+
+In the **Motion control** section of the group's dialog you can pick motion or presence sensors (`binary_sensor` with device class motion, occupancy or presence). Without sensors the group has no motion control.
+
+* **Turning on:** when one of the sensors detects motion and the group is off, it turns on, with its defaults and transitions as with a `light.turn_on` without parameters.
+* **Turning off:** when none of the sensors has detected motion for the **off delay** (120 s unless set otherwise), the group turns off.
+* **Manual control wins:** the motion control only turns off what it turned on itself. If you turn the group (or one of its lights) on yourself, it stays on. If you turn it off while there is motion, it stays off until no motion is detected anymore. Whether the motion control turned the group on is shown in the `turned_on_by_motion` attribute of the light and is kept across restarts.
+* **Illuminance sensor** (optional, `sensor` with device class illuminance): motion only turns the group on if the sensor reports less than **"Turn on below"** (30 lx unless set otherwise). If the sensor is unavailable, it counts as dark.
+  * **"Illuminance sensor is in the room"** (on by default): the sensor also measures the group's own light, so it only decides about turning on. For a minute after the group turned off, the value measured before it turned on is used, because the sensor may still show the light.
+  * If it is **off** (for example an outdoor sensor), the group also turns off during motion when the sensor reports more than **"Turn off above"** (300 lx unless set otherwise; must be greater than "Turn on below"). It turns on again when it gets dark enough during motion.
+* **Covers** (optional): while one of the covers is not open (state `closed`, `closing` or `opening`; a partly open cover counts as open), the illuminance sensor is ignored: it counts as dark, and the group is not turned off because it is bright. Unavailable covers are not counted.
+* The **"Motion control"** switch pauses the motion control without changing its settings; a running off delay is cancelled. The off delay and thresholds can be changed with their number entities without a reload.
+
 ## Group state
 
 * **On** as soon as at least one member is on; **unavailable** if all members are unavailable.
@@ -138,7 +155,7 @@ A transition of 0 s is sent explicitly as `transition: 0`. This is not the same 
 
 ## Debug logging
 
-To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, reloads), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
+To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, reloads, decisions of the motion control), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
 
 ```yaml
 logger:

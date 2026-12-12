@@ -64,6 +64,53 @@ RESEND_COLOR_TEMP_TOLERANCE = 50
 # Area for the group's device; only used when the device is created
 CONF_AREA = "area_id"
 
+# Motion control: the group turns on on motion (if it is dark enough) and off
+# after a delay without motion. All keys live in subentry.data; they are
+# collected in a section of the group dialog.
+CONF_MOTION_SECTION = "motion"
+CONF_MOTION_SENSORS = "motion_sensors"
+CONF_MOTION_OFF_DELAY = "motion_off_delay"
+CONF_ILLUMINANCE_SENSOR = "illuminance_sensor"
+# The illuminance sensor is in the room, so it also measures the group's own
+# light. On by default; only a disabled setting (False) is stored. Only a
+# sensor outside the room may turn the group off when it gets bright.
+CONF_ILLUMINANCE_IN_ROOM = "illuminance_in_room"
+DEFAULT_ILLUMINANCE_IN_ROOM = True
+CONF_ILLUMINANCE_ON = "illuminance_on"
+CONF_ILLUMINANCE_OFF = "illuminance_off"
+# Covers of the room: while one of them is not open, the illuminance sensor
+# is ignored (it counts as dark)
+CONF_COVERS = "covers"
+# Switch entity to pause the motion control. On by default; only a disabled
+# switch (False) is stored.
+CONF_MOTION_ENABLED = "motion_enabled"
+DEFAULT_MOTION_ENABLED = True
+MOTION_DEVICE_CLASSES = ["motion", "occupancy", "presence"]
+MOTION_KEYS = (
+    CONF_MOTION_SENSORS,
+    CONF_MOTION_OFF_DELAY,
+    CONF_ILLUMINANCE_SENSOR,
+    CONF_ILLUMINANCE_IN_ROOM,
+    CONF_ILLUMINANCE_ON,
+    CONF_ILLUMINANCE_OFF,
+    CONF_COVERS,
+)
+# Value ranges and start values of the motion settings
+MIN_MOTION_OFF_DELAY = 0
+MAX_MOTION_OFF_DELAY = 7200
+FALLBACK_MOTION_OFF_DELAY = 120
+MIN_ILLUMINANCE = 0
+MAX_ILLUMINANCE = 100000
+FALLBACK_ILLUMINANCE_ON = 30
+FALLBACK_ILLUMINANCE_OFF = 300
+# A sensor in the room still shows the group's own light for a while after
+# the group turned off. During this time (seconds) the value measured before
+# the group turned on is used instead.
+ILLUMINANCE_SETTLE_TIME = 60
+# A group that turns off within this time (seconds) after the motion control
+# turned it off counts as turned off by the motion control
+AUTO_OFF_WINDOW = 10
+
 # Value ranges for the settings
 MIN_BRIGHTNESS_PCT = 1
 MAX_BRIGHTNESS_PCT = 100

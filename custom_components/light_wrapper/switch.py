@@ -1,4 +1,4 @@
-"""Switch platform: apply defaults even if the group is already on."""
+"""Switch platform: apply defaults even if the group is already on, motion control."""
 
 from __future__ import annotations
 
@@ -9,7 +9,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import LightWrapperConfigEntry
-from .const import CONF_APPLY_WHEN_ON, DEFAULT_APPLY_WHEN_ON
+from .const import (
+    CONF_APPLY_WHEN_ON,
+    CONF_MOTION_ENABLED,
+    DEFAULT_APPLY_WHEN_ON,
+    DEFAULT_MOTION_ENABLED,
+)
 from .entity import LightWrapperSettingEntity
 
 
@@ -18,11 +23,12 @@ async def async_setup_entry(
     entry: LightWrapperConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create one switch per light group."""
-    for subentry_id in entry.runtime_data.groups:
-        async_add_entities(
-            [ApplyWhenOnSwitch(entry, subentry_id)], config_subentry_id=subentry_id
-        )
+    """Create the switches of each light group (motion control only with motion sensors)."""
+    for subentry_id, data in entry.runtime_data.groups.items():
+        switches: list[LightWrapperSettingEntity] = [ApplyWhenOnSwitch(entry, subentry_id)]
+        if data.motion is not None:
+            switches.append(MotionEnabledSwitch(entry, subentry_id))
+        async_add_entities(switches, config_subentry_id=subentry_id)
 
 
 class ApplyWhenOnSwitch(LightWrapperSettingEntity, SwitchEntity):
@@ -45,3 +51,25 @@ class ApplyWhenOnSwitch(LightWrapperSettingEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self._store(False if DEFAULT_APPLY_WHEN_ON else None)
+
+
+class MotionEnabledSwitch(LightWrapperSettingEntity, SwitchEntity):
+    """On: the motion control turns the group on and off.
+
+    On by default. The value is only stored in the group's settings when the
+    switch is off.
+    """
+
+    _option_key = CONF_MOTION_ENABLED
+    _attr_translation_key = "motion_enabled"
+    _attr_icon = "mdi:motion-sensor"
+
+    @property
+    def is_on(self) -> bool:
+        return self._data.motion_enabled
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._store(None if DEFAULT_MOTION_ENABLED else True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._store(False if DEFAULT_MOTION_ENABLED else None)

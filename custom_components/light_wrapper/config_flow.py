@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_ENTITIES, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er, selector
 
 from . import (
@@ -30,6 +31,24 @@ from . import (
 from .const import (
     CONF_APPLY_WHEN_ON,
     CONF_AREA,
+    CONF_COVERS,
+    CONF_ILLUMINANCE_IN_ROOM,
+    CONF_ILLUMINANCE_OFF,
+    CONF_ILLUMINANCE_ON,
+    CONF_ILLUMINANCE_SENSOR,
+    CONF_MOTION_ENABLED,
+    CONF_MOTION_OFF_DELAY,
+    CONF_MOTION_SECTION,
+    CONF_MOTION_SENSORS,
+    DEFAULT_ILLUMINANCE_IN_ROOM,
+    FALLBACK_ILLUMINANCE_OFF,
+    FALLBACK_ILLUMINANCE_ON,
+    FALLBACK_MOTION_OFF_DELAY,
+    MAX_ILLUMINANCE,
+    MAX_MOTION_OFF_DELAY,
+    MIN_ILLUMINANCE,
+    MIN_MOTION_OFF_DELAY,
+    MOTION_DEVICE_CLASSES,
     CONF_HIDE_MEMBERS,
     CONF_ON_WHEN_ALL_ON,
     ICON_KEYS,
@@ -94,8 +113,51 @@ def _transition_fields() -> dict[vol.Marker, Any]:
     }
 
 
+def _motion_schema() -> vol.Schema:
+    """Fields of the motion control section."""
+    illuminance = selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=MIN_ILLUMINANCE,
+            max=MAX_ILLUMINANCE,
+            step=1,
+            unit_of_measurement="lx",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+    return vol.Schema(
+        {
+            vol.Optional(CONF_MOTION_SENSORS): selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="binary_sensor", device_class=MOTION_DEVICE_CLASSES, multiple=True
+                )
+            ),
+            vol.Optional(CONF_MOTION_OFF_DELAY): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_MOTION_OFF_DELAY,
+                    max=MAX_MOTION_OFF_DELAY,
+                    step=1,
+                    unit_of_measurement="s",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Optional(CONF_ILLUMINANCE_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="illuminance")
+            ),
+            vol.Optional(CONF_ILLUMINANCE_IN_ROOM): selector.BooleanSelector(),
+            vol.Optional(CONF_ILLUMINANCE_ON): illuminance,
+            vol.Optional(CONF_ILLUMINANCE_OFF): illuminance,
+            vol.Optional(CONF_COVERS): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="cover", multiple=True)
+            ),
+        }
+    )
+
+
 def _group_schema(
-    exclude_entities: list[str], color_temp_bounds: tuple[int, int]
+    exclude_entities: list[str],
+    color_temp_bounds: tuple[int, int],
+    *,
+    motion_collapsed: bool = True,
 ) -> vol.Schema:
     return vol.Schema(
         {
@@ -136,6 +198,9 @@ def _group_schema(
             vol.Optional(CONF_APPLY_WHEN_ON): selector.BooleanSelector(),
             vol.Optional(CONF_ON_WHEN_ALL_ON): selector.BooleanSelector(),
             vol.Optional(CONF_HIDE_MEMBERS): selector.BooleanSelector(),
+            vol.Optional(CONF_MOTION_SECTION): section(
+                _motion_schema(), {"collapsed": motion_collapsed}
+            ),
         }
     )
 
@@ -184,10 +249,60 @@ def _group_form_values(
     for key in ICON_KEYS:
         if options.get(key):
             values[key] = options[key]
+    motion: dict[str, Any] = {
+        CONF_MOTION_SENSORS: list(options.get(CONF_MOTION_SENSORS, [])),
+        CONF_MOTION_OFF_DELAY: options.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY),
+        CONF_ILLUMINANCE_IN_ROOM: options.get(
+            CONF_ILLUMINANCE_IN_ROOM, DEFAULT_ILLUMINANCE_IN_ROOM
+        ),
+        CONF_ILLUMINANCE_ON: options.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON),
+        CONF_ILLUMINANCE_OFF: options.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF),
+        CONF_COVERS: list(options.get(CONF_COVERS, [])),
+    }
+    if options.get(CONF_ILLUMINANCE_SENSOR):
+        motion[CONF_ILLUMINANCE_SENSOR] = options[CONF_ILLUMINANCE_SENSOR]
+    values[CONF_MOTION_SECTION] = motion
     return values
 
 
-def _group_options(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, Any]:
+def _motion_options(user_input: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Convert the motion section to settings; returns (settings, error).
+
+    Without motion sensors nothing is stored. The off delay is stored with the
+    sensors, the on threshold with the illuminance sensor; the off threshold
+    and "in room" (False) only for a sensor outside the room.
+    """
+    motion = user_input.get(CONF_MOTION_SECTION) or {}
+    sensors = list(motion.get(CONF_MOTION_SENSORS) or [])
+    illuminance_sensor = motion.get(CONF_ILLUMINANCE_SENSOR) or None
+    covers = list(motion.get(CONF_COVERS) or [])
+    if not sensors:
+        if illuminance_sensor or covers:
+            return {}, "motion_sensor_required"
+        return {}, None
+
+    options: dict[str, Any] = {
+        CONF_MOTION_SENSORS: sensors,
+        CONF_MOTION_OFF_DELAY: int(motion.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY)),
+    }
+    if covers:
+        options[CONF_COVERS] = covers
+    if illuminance_sensor:
+        options[CONF_ILLUMINANCE_SENSOR] = illuminance_sensor
+        on = int(motion.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON))
+        options[CONF_ILLUMINANCE_ON] = on
+        if not motion.get(CONF_ILLUMINANCE_IN_ROOM, DEFAULT_ILLUMINANCE_IN_ROOM):
+            off = int(motion.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF))
+            if off <= on:
+                return {}, "illuminance_thresholds"
+            options[CONF_ILLUMINANCE_IN_ROOM] = False
+            options[CONF_ILLUMINANCE_OFF] = off
+    return options, None
+
+
+def _group_options(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, str]]:
     """Convert a group's form values to settings; disabled defaults are dropped.
 
     The "apply when on" switch is only stored when it is off, the "on only when
@@ -196,8 +311,13 @@ def _group_options(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str,
 
     The color temperature is limited to the common range of the selected lights
     (the selection may have changed in the same form).
+
+    Returns (settings, errors).
     """
+    errors: dict[str, str] = {}
     options: dict[str, Any] = {CONF_ENTITIES: list(user_input.get(CONF_ENTITIES, []))}
+    if not options[CONF_ENTITIES]:
+        errors[CONF_ENTITIES] = "no_entities"
     options.update(_toggle_options(user_input, _GROUP_TOGGLES))
     if not apply_when_on_from_options(user_input):
         options[CONF_APPLY_WHEN_ON] = False
@@ -213,7 +333,11 @@ def _group_options(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str,
             options[CONF_DEFAULT_COLOR_TEMP],
             color_temp_range(hass, options[CONF_ENTITIES]),
         )
-    return options
+    motion, motion_error = _motion_options(user_input)
+    if motion_error:
+        errors["base"] = motion_error
+    options.update(motion)
+    return options, errors
 
 
 def _with_name(name: str | None, schema: vol.Schema, *, area: bool = False) -> vol.Schema:
@@ -328,10 +452,8 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            options = _group_options(self.hass, user_input)
-            if not options[CONF_ENTITIES]:
-                errors[CONF_ENTITIES] = "no_entities"
-            else:
+            options, errors = _group_options(self.hass, user_input)
+            if not errors:
                 # Only needed to create the device; changed later on the device itself
                 if user_input.get(CONF_AREA):
                     options[CONF_AREA] = user_input[CONF_AREA]
@@ -355,10 +477,11 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            options = _group_options(self.hass, user_input)
-            if not options[CONF_ENTITIES]:
-                errors[CONF_ENTITIES] = "no_entities"
-            else:
+            options, errors = _group_options(self.hass, user_input)
+            if not errors:
+                # The "motion control" switch is not part of the dialog
+                if CONF_MOTION_ENABLED in subentry.data and CONF_MOTION_SENSORS in options:
+                    options[CONF_MOTION_ENABLED] = subentry.data[CONF_MOTION_ENABLED]
                 return self.async_update_and_abort(
                     entry, subentry, title=user_input[CONF_NAME], data=options
                 )
@@ -372,7 +495,14 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                _with_name(subentry.title, _group_schema([own_entity] if own_entity else [], bounds)),
+                _with_name(
+                    subentry.title,
+                    _group_schema(
+                        [own_entity] if own_entity else [],
+                        bounds,
+                        motion_collapsed=not subentry.data.get(CONF_MOTION_SENSORS),
+                    ),
+                ),
                 user_input or _group_form_values(subentry.data, bounds),
             ),
             errors=errors,

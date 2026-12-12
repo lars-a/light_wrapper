@@ -48,6 +48,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import LightWrapperConfigEntry, global_defaults, normalize_default
 from .const import (
@@ -71,6 +72,7 @@ from .const import (
 )
 from .capabilities import member_capabilities
 from .entity import clamp, color_temp_range, device_info
+from .motion import ATTR_TURNED_ON_BY_MOTION, MotionController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -200,8 +202,12 @@ def _filter_color_modes(modes: set[ColorMode]) -> set[ColorMode]:
 # --------------------------------------------------------------------------- entity
 
 
-class LightWrapperLight(LightEntity):
-    """Light group that behaves like a regular light."""
+class LightWrapperLight(LightEntity, RestoreEntity):
+    """Light group that behaves like a regular light.
+
+    The last state is only restored to remember whether the motion control
+    turned the group on.
+    """
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -219,6 +225,7 @@ class LightWrapperLight(LightEntity):
         self._attr_is_on = None
         # Pending second color temperature commands: entity_id -> cancel
         self._pending_color_temp: dict[str, Callable[[], None]] = {}
+        self._motion: MotionController | None = None
 
     # ----------------------------------------------------------------- lifecycle
 
@@ -226,6 +233,8 @@ class LightWrapperLight(LightEntity):
         @callback
         def _member_changed(event: Event[EventStateChangedData]) -> None:
             self._async_update_group_state()
+            if self._motion is not None:
+                self._motion.async_group_state_changed()
             self.async_write_ha_state()
 
         self.async_on_remove(
@@ -233,13 +242,30 @@ class LightWrapperLight(LightEntity):
         )
         @callback
         def _settings_changed() -> None:
-            # "on only when all are on" and the icons change without a reload
+            # "on only when all are on", the icons and the motion settings
+            # change without a reload
             self._async_update_group_state()
+            if self._motion is not None:
+                self._motion.async_settings_changed()
             self.async_write_ha_state()
 
         self.async_on_remove(self._data.async_add_listener(_settings_changed))
         self.async_on_remove(lambda: self._async_cancel_color_temp(list(self._pending_color_temp)))
         self._async_update_group_state()
+
+        if self._data.motion is not None:
+            last_state = await self.async_get_last_state()
+            turned_on_by_motion = bool(
+                last_state is not None
+                and last_state.state == STATE_ON
+                and self._attr_is_on
+                and last_state.attributes.get(ATTR_TURNED_ON_BY_MOTION)
+            )
+            self._motion = MotionController(
+                self.hass, self, self._data, turned_on_by_motion=turned_on_by_motion
+            )
+            self.async_on_remove(self._motion.async_stop)
+            self._motion.async_start()
 
     # ----------------------------------------------------------------- state
 
@@ -256,6 +282,8 @@ class LightWrapperLight(LightEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {ATTR_ENTITY_ID: self._entity_ids}
         attrs.update(self._data.defaults)
+        if self._motion is not None:
+            attrs[ATTR_TURNED_ON_BY_MOTION] = self._motion.turned_on_by_motion
         return attrs
 
     @callback

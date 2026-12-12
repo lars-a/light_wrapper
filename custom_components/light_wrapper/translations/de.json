@@ -69,6 +69,30 @@
             "apply_defaults_when_on": "Ein Einschalten ohne Parameter setzt die Standardwerte auch dann, wenn die Gruppe schon an ist.",
             "on_when_all_on": "Aus: Die Gruppe ist an, sobald ein Licht an ist. An: erst, wenn alle Lichter an sind (nicht verfügbare Lichter zählen nicht).",
             "hide_members": "Blendet die Lichter der Gruppe in der Oberfläche aus (wie bei Gruppen-Helfern). Beim Abschalten, beim Entfernen eines Lichts aus der Gruppe oder beim Löschen der Gruppe werden sie wieder eingeblendet. Selbst ausgeblendete Lichter bleiben ausgeblendet."
+          },
+          "sections": {
+            "motion": {
+              "name": "Bewegungssteuerung",
+              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
+              "data": {
+                "motion_sensors": "Bewegungsmelder / Präsenzsensoren",
+                "motion_off_delay": "Nachlaufzeit",
+                "illuminance_sensor": "Lichtsensor",
+                "illuminance_in_room": "Lichtsensor ist im Raum",
+                "illuminance_on": "Einschalten unter",
+                "illuminance_off": "Ausschalten über",
+                "covers": "Rollos"
+              },
+              "data_description": {
+                "motion_sensors": "Leer: keine Bewegungssteuerung. Bewegung gilt, solange einer der Sensoren Bewegung meldet.",
+                "motion_off_delay": "So lange nach der letzten Bewegung wird ausgeschaltet.",
+                "illuminance_sensor": "Optional. Ohne Lichtsensor wird bei jeder Bewegung eingeschaltet.",
+                "illuminance_in_room": "An: Der Sensor misst das eigene Licht mit, die Helligkeit entscheidet nur über das Einschalten. Aus (z. B. Außensensor): Die Gruppe wird bei Bewegung auch ausgeschaltet, wenn es heller als „Ausschalten über“ wird.",
+                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Lichtsensor weniger meldet.",
+                "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
+                "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -102,11 +126,37 @@
             "apply_defaults_when_on": "Ein Einschalten ohne Parameter setzt die Standardwerte auch dann, wenn die Gruppe schon an ist.",
             "on_when_all_on": "Aus: Die Gruppe ist an, sobald ein Licht an ist. An: erst, wenn alle Lichter an sind (nicht verfügbare Lichter zählen nicht).",
             "hide_members": "Blendet die Lichter der Gruppe in der Oberfläche aus (wie bei Gruppen-Helfern). Beim Abschalten, beim Entfernen eines Lichts aus der Gruppe oder beim Löschen der Gruppe werden sie wieder eingeblendet. Selbst ausgeblendete Lichter bleiben ausgeblendet."
+          },
+          "sections": {
+            "motion": {
+              "name": "Bewegungssteuerung",
+              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
+              "data": {
+                "motion_sensors": "Bewegungsmelder / Präsenzsensoren",
+                "motion_off_delay": "Nachlaufzeit",
+                "illuminance_sensor": "Lichtsensor",
+                "illuminance_in_room": "Lichtsensor ist im Raum",
+                "illuminance_on": "Einschalten unter",
+                "illuminance_off": "Ausschalten über",
+                "covers": "Rollos"
+              },
+              "data_description": {
+                "motion_sensors": "Leer: keine Bewegungssteuerung. Bewegung gilt, solange einer der Sensoren Bewegung meldet.",
+                "motion_off_delay": "So lange nach der letzten Bewegung wird ausgeschaltet.",
+                "illuminance_sensor": "Optional. Ohne Lichtsensor wird bei jeder Bewegung eingeschaltet.",
+                "illuminance_in_room": "An: Der Sensor misst das eigene Licht mit, die Helligkeit entscheidet nur über das Einschalten. Aus (z. B. Außensensor): Die Gruppe wird bei Bewegung auch ausgeschaltet, wenn es heller als „Ausschalten über“ wird.",
+                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Lichtsensor weniger meldet.",
+                "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
+                "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
+              }
+            }
           }
         }
       },
       "error": {
-        "no_entities": "Bitte mindestens ein Licht auswählen."
+        "no_entities": "Bitte mindestens ein Licht auswählen.",
+        "motion_sensor_required": "Für Lichtsensor und Rollos ist mindestens ein Bewegungsmelder nötig.",
+        "illuminance_thresholds": "„Ausschalten über“ muss größer als „Einschalten unter“ sein."
       },
       "abort": {
         "reconfigure_successful": "Die Lichtgruppe wurde gespeichert."
@@ -131,11 +181,23 @@
       },
       "default_transition_off": {
         "name": "Standard-Übergangszeit Ausschalten"
+      },
+      "motion_off_delay": {
+        "name": "Bewegung Nachlaufzeit"
+      },
+      "illuminance_on": {
+        "name": "Bewegung Einschalten unter"
+      },
+      "illuminance_off": {
+        "name": "Bewegung Ausschalten über"
       }
     },
     "switch": {
       "apply_defaults_when_on": {
         "name": "Standardwerte auch wenn an"
+      },
+      "motion_enabled": {
+        "name": "Bewegungssteuerung"
       }
     }
   },

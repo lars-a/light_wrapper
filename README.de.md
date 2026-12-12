@@ -2,7 +2,7 @@
 
 [English](README.md) | **Deutsch**
 
-Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe.
+Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei einen Lichtsensor und die Rollos des Raums.
 
 ## Installation
 
@@ -70,6 +70,10 @@ Pro Lichtgruppe entsteht ein Gerät mit:
 | `number.<name>_standard_ubergangszeit_einschalten` | Eigene Übergangszeit beim Einschalten in s (nur wenn aktiviert) |
 | `number.<name>_standard_ubergangszeit_ausschalten` | Eigene Übergangszeit beim Ausschalten in s (nur wenn aktiviert) |
 | `switch.<name>_standardwerte_auch_wenn_an` | Standardwerte auch bei schon eingeschalteter Gruppe anwenden (standardmäßig an, siehe unten) |
+| `switch.<name>_bewegungssteuerung` | Bewegungssteuerung pausieren oder fortsetzen (nur mit Bewegungsmeldern, standardmäßig an) |
+| `number.<name>_bewegung_nachlaufzeit` | Nachlaufzeit der Bewegungssteuerung in s (nur mit Bewegungsmeldern) |
+| `number.<name>_bewegung_einschalten_unter` | Bewegung schaltet nur unter dieser Helligkeit ein, in lx (nur mit Lichtsensor) |
+| `number.<name>_bewegung_ausschalten_uber` | Schaltet über dieser Helligkeit aus, in lx (nur mit Lichtsensor außerhalb des Raums) |
 
 Die Entity-IDs hängen von der Systemsprache von Home Assistant ab; hier für Deutsch.
 
@@ -124,6 +128,19 @@ Eine Übergangszeit von 0 s wird ausdrücklich als `transition: 0` gesendet. Das
 * Manche Lichter melden ihre Fähigkeiten (Farbtemperatur und deren Bereich, Übergänge, Effekte) nur, solange sie an sind, oft auch nicht gleich nach dem Einschalten. Light Wrapper merkt sich, was jedes Mitglied im eingeschalteten Zustand meldet, auch über Neustarts hinweg, und kombiniert es immer mit dem, was das Licht gerade meldet. Wird ein Licht aus allen Gruppen entfernt, wird das Gemerkte verworfen. Ein solches Licht bekommt die Standard-Farbtemperatur und Übergangszeit, sobald es einmal bei geladenem Light Wrapper an war.
 * Solche Lichter ignorieren oft auch die Farbtemperatur im Befehl, mit dem sie eingeschaltet werden. Light Wrapper wartet deshalb, bis ein Licht, das aus war, seine Farbtemperatur-Unterstützung wieder meldet (höchstens 10 s). Zeigt es dann nicht die gewünschte Farbtemperatur, bekommt es ein zweites `turn_on` nur mit der Farbtemperatur. Das läuft im Hintergrund; ein späterer Befehl mit Farbe oder das Ausschalten der Gruppe bricht es ab. Lichter, die ihre Fähigkeiten auch im ausgeschalteten Zustand melden, sind nicht betroffen.
 
+## Bewegungssteuerung
+
+Im Abschnitt **Bewegungssteuerung** des Gruppen-Dialogs wählst du Bewegungsmelder oder Präsenzsensoren (`binary_sensor` mit der Geräteklasse motion, occupancy oder presence). Ohne Sensoren hat die Gruppe keine Bewegungssteuerung.
+
+* **Einschalten:** Meldet einer der Sensoren Bewegung und ist die Gruppe aus, wird sie eingeschaltet, mit ihren Standardwerten und Übergängen wie bei einem `light.turn_on` ohne Parameter.
+* **Ausschalten:** Hat keiner der Sensoren während der **Nachlaufzeit** (ohne eigene Einstellung 120 s) Bewegung gemeldet, wird die Gruppe ausgeschaltet.
+* **Von Hand hat Vorrang:** Die Bewegungssteuerung schaltet nur aus, was sie selbst eingeschaltet hat. Schaltest du die Gruppe (oder eines ihrer Lichter) selbst ein, bleibt sie an. Schaltest du sie bei Bewegung aus, bleibt sie aus, bis keine Bewegung mehr erkannt wird. Ob die Bewegungssteuerung die Gruppe eingeschaltet hat, zeigt das Attribut `turned_on_by_motion` des Lichts; es bleibt über Neustarts erhalten.
+* **Lichtsensor** (optional, `sensor` mit der Geräteklasse illuminance): Bewegung schaltet nur ein, wenn der Sensor weniger als **„Einschalten unter“** meldet (ohne eigene Einstellung 30 lx). Ist der Sensor nicht verfügbar, gilt es als dunkel.
+  * **„Lichtsensor ist im Raum“** (standardmäßig an): Der Sensor misst das eigene Licht mit und entscheidet deshalb nur über das Einschalten. Eine Minute nach dem Ausschalten gilt noch der Wert von vor dem Einschalten, weil der Sensor das Licht eventuell noch anzeigt.
+  * Ist die Einstellung **aus** (z. B. bei einem Außensensor), wird die Gruppe bei Bewegung auch ausgeschaltet, wenn der Sensor mehr als **„Ausschalten über“** meldet (ohne eigene Einstellung 300 lx; muss größer als „Einschalten unter“ sein). Wird es bei Bewegung wieder dunkel genug, schaltet sie wieder ein.
+* **Rollos** (optional): Solange eines der Rollos nicht offen ist (Zustand `closed`, `closing` oder `opening`; ein teilweise geöffnetes Rollo gilt als offen), wird der Lichtsensor ignoriert: Es gilt als dunkel, und wegen Helligkeit wird nicht ausgeschaltet. Nicht verfügbare Rollos zählen nicht.
+* Der Schalter **„Bewegungssteuerung“** pausiert die Bewegungssteuerung, ohne ihre Einstellungen zu ändern; eine laufende Nachlaufzeit wird abgebrochen. Nachlaufzeit und Schwellwerte lassen sich über ihre Number-Entitäten ohne Neuladen ändern.
+
 ## Zustand der Gruppe
 
 * **An**, sobald mindestens ein Mitglied an ist; **nicht verfügbar**, wenn alle Mitglieder nicht verfügbar sind.
@@ -138,7 +155,7 @@ Eine Übergangszeit von 0 s wird ausdrücklich als `transition: 0` gesendet. Das
 
 ## Debug-Protokollierung
 
-Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, Neuladen), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
+Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, Neuladen, Entscheidungen der Bewegungssteuerung), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
 
 ```yaml
 logger:

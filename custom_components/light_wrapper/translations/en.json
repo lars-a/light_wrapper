@@ -69,6 +69,30 @@
             "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on.",
             "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
             "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
+          },
+          "sections": {
+            "motion": {
+              "name": "Motion control",
+              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+              "data": {
+                "motion_sensors": "Motion / presence sensors",
+                "motion_off_delay": "Off delay",
+                "illuminance_sensor": "Illuminance sensor",
+                "illuminance_in_room": "Illuminance sensor is in the room",
+                "illuminance_on": "Turn on below",
+                "illuminance_off": "Turn off above",
+                "covers": "Covers"
+              },
+              "data_description": {
+                "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
+                "motion_off_delay": "Turns off this long after the last motion.",
+                "illuminance_sensor": "Optional. Without an illuminance sensor, every motion turns the group on.",
+                "illuminance_in_room": "On: the sensor also measures the group's own light; the illuminance only decides about turning on. Off (e.g. an outdoor sensor): during motion, the group also turns off when it gets brighter than \"Turn off above\".",
+                "illuminance_on": "Motion only turns the group on when the illuminance sensor reports less.",
+                "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
+                "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -102,11 +126,37 @@
             "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on.",
             "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
             "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
+          },
+          "sections": {
+            "motion": {
+              "name": "Motion control",
+              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+              "data": {
+                "motion_sensors": "Motion / presence sensors",
+                "motion_off_delay": "Off delay",
+                "illuminance_sensor": "Illuminance sensor",
+                "illuminance_in_room": "Illuminance sensor is in the room",
+                "illuminance_on": "Turn on below",
+                "illuminance_off": "Turn off above",
+                "covers": "Covers"
+              },
+              "data_description": {
+                "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
+                "motion_off_delay": "Turns off this long after the last motion.",
+                "illuminance_sensor": "Optional. Without an illuminance sensor, every motion turns the group on.",
+                "illuminance_in_room": "On: the sensor also measures the group's own light; the illuminance only decides about turning on. Off (e.g. an outdoor sensor): during motion, the group also turns off when it gets brighter than \"Turn off above\".",
+                "illuminance_on": "Motion only turns the group on when the illuminance sensor reports less.",
+                "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
+                "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
+              }
+            }
           }
         }
       },
       "error": {
-        "no_entities": "Please select at least one light."
+        "no_entities": "Please select at least one light.",
+        "motion_sensor_required": "The illuminance sensor and covers need at least one motion sensor.",
+        "illuminance_thresholds": "\"Turn off above\" must be greater than \"Turn on below\"."
       },
       "abort": {
         "reconfigure_successful": "The light group has been saved."
@@ -131,11 +181,23 @@
       },
       "default_transition_off": {
         "name": "Default transition off"
+      },
+      "motion_off_delay": {
+        "name": "Motion off delay"
+      },
+      "illuminance_on": {
+        "name": "Motion turn on below"
+      },
+      "illuminance_off": {
+        "name": "Motion turn off above"
       }
     },
     "switch": {
       "apply_defaults_when_on": {
         "name": "Apply defaults when on"
+      },
+      "motion_enabled": {
+        "name": "Motion control"
       }
     }
   },

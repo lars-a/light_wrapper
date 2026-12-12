@@ -1,10 +1,10 @@
-"""Number platform: set defaults directly in the UI and in automations."""
+"""Number platform: defaults and motion control settings in the UI and in automations."""
 
 from __future__ import annotations
 
 from homeassistant.components.light import ATTR_SUPPORTED_COLOR_MODES, ColorMode
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime
+from homeassistant.const import LIGHT_LUX, PERCENTAGE, UnitOfTemperature, UnitOfTime
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -15,7 +15,14 @@ from .const import (
     CONF_DEFAULT_COLOR_TEMP,
     CONF_DEFAULT_TRANSITION_OFF,
     CONF_DEFAULT_TRANSITION_ON,
+    CONF_ILLUMINANCE_OFF,
+    CONF_ILLUMINANCE_ON,
+    CONF_MOTION_OFF_DELAY,
     MAX_BRIGHTNESS_PCT,
+    MAX_ILLUMINANCE,
+    MAX_MOTION_OFF_DELAY,
+    MIN_ILLUMINANCE,
+    MIN_MOTION_OFF_DELAY,
     MAX_COLOR_TEMP_KELVIN,
     MAX_TRANSITION,
     MIN_BRIGHTNESS_PCT,
@@ -26,6 +33,7 @@ from .const import (
 )
 from .capabilities import member_capabilities
 from .entity import LightWrapperSettingEntity, color_temp_range
+from .motion import MotionSettings
 
 
 async def async_setup_entry(
@@ -35,7 +43,8 @@ async def async_setup_entry(
 ) -> None:
     """Create a number entity only for enabled defaults.
 
-    The global entry only has the transitions; groups have all defaults.
+    The global entry only has the transitions; groups have all defaults and,
+    with motion sensors, the off delay and the illuminance thresholds they use.
     """
     runtime = entry.runtime_data
     if is_global(entry):
@@ -54,6 +63,23 @@ async def async_setup_entry(
             ),
             config_subentry_id=subentry_id,
         )
+        if (motion := data.motion) is not None:
+            async_add_entities(
+                (
+                    number_class(entry, subentry_id)
+                    for number_class in _motion_number_classes(motion)
+                ),
+                config_subentry_id=subentry_id,
+            )
+
+
+def _motion_number_classes(motion: MotionSettings) -> list[type[_MotionNumber]]:
+    classes: list[type[_MotionNumber]] = [MotionOffDelayNumber]
+    if motion.illuminance_sensor is not None:
+        classes.append(IlluminanceOnNumber)
+    if motion.turns_off_when_bright:
+        classes.append(IlluminanceOffNumber)
+    return classes
 
 
 class _DefaultValueNumber(LightWrapperSettingEntity, NumberEntity):
@@ -145,3 +171,50 @@ _NUMBER_CLASSES: dict[str, type[_DefaultValueNumber]] = {
     CONF_DEFAULT_TRANSITION_ON: DefaultTransitionOnNumber,
     CONF_DEFAULT_TRANSITION_OFF: DefaultTransitionOffNumber,
 }
+
+
+class _MotionNumber(LightWrapperSettingEntity, NumberEntity):
+    """Motion control setting as a box; changes are stored in the group's settings."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+    _attribute: str
+
+    @property
+    def native_value(self) -> float | None:
+        if (motion := self._data.motion) is None:
+            return None
+        return getattr(motion, self._attribute)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store(int(round(value)))
+
+
+class MotionOffDelayNumber(_MotionNumber):
+    _option_key = CONF_MOTION_OFF_DELAY
+    _attribute = "off_delay"
+    _attr_translation_key = "motion_off_delay"
+    _attr_icon = "mdi:timer-sand"
+    _attr_native_min_value = MIN_MOTION_OFF_DELAY
+    _attr_native_max_value = MAX_MOTION_OFF_DELAY
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+
+class IlluminanceOnNumber(_MotionNumber):
+    _option_key = CONF_ILLUMINANCE_ON
+    _attribute = "illuminance_on"
+    _attr_translation_key = "illuminance_on"
+    _attr_icon = "mdi:brightness-4"
+    _attr_native_min_value = MIN_ILLUMINANCE
+    _attr_native_max_value = MAX_ILLUMINANCE
+    _attr_native_unit_of_measurement = LIGHT_LUX
+
+
+class IlluminanceOffNumber(_MotionNumber):
+    _option_key = CONF_ILLUMINANCE_OFF
+    _attribute = "illuminance_off"
+    _attr_translation_key = "illuminance_off"
+    _attr_icon = "mdi:brightness-7"
+    _attr_native_min_value = MIN_ILLUMINANCE
+    _attr_native_max_value = MAX_ILLUMINANCE
+    _attr_native_unit_of_measurement = LIGHT_LUX

@@ -29,6 +29,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.typing import ConfigType
 
 from .capabilities import async_keep_capabilities, async_setup_capabilities
+from .motion import MotionSettings, motion_enabled_from_options, motion_settings_from_options
 from .const import (
     CONF_APPLY_WHEN_ON,
     CONF_AREA,
@@ -66,6 +67,9 @@ class LightWrapperData:
     defaults: dict[str, float]
     apply_when_on: bool = DEFAULT_APPLY_WHEN_ON
     on_when_all_on: bool = DEFAULT_ON_WHEN_ALL_ON
+    # Motion control; None if the group has no motion sensors
+    motion: MotionSettings | None = None
+    motion_enabled: bool = True
     _listeners: list[Callable[[], None]] = field(default_factory=list)
 
     @callback
@@ -86,11 +90,15 @@ class LightWrapperData:
         defaults: dict[str, float],
         apply_when_on: bool = DEFAULT_APPLY_WHEN_ON,
         on_when_all_on: bool = DEFAULT_ON_WHEN_ALL_ON,
+        motion: MotionSettings | None = None,
+        motion_enabled: bool = True,
     ) -> None:
         """Replace the defaults and the behavior when on, then notify listeners."""
         self.defaults = defaults
         self.apply_when_on = apply_when_on
         self.on_when_all_on = on_when_all_on
+        self.motion = motion
+        self.motion_enabled = motion_enabled
         for update_callback in list(self._listeners):
             update_callback()
 
@@ -171,6 +179,8 @@ def _group_settings(subentry: ConfigSubentry) -> LightWrapperData:
         defaults=defaults_from_options(subentry.data),
         apply_when_on=apply_when_on_from_options(subentry.data),
         on_when_all_on=on_when_all_on_from_options(subentry.data),
+        motion=motion_settings_from_options(subentry.data),
+        motion_enabled=motion_enabled_from_options(subentry.data),
     )
 
 
@@ -274,8 +284,9 @@ def _async_create_group_devices(hass: HomeAssistant, entry: ConfigEntry) -> None
 def _structure(entry: ConfigEntry) -> Hashable:
     """Everything that requires a reload when it changes.
 
-    That is: which groups exist, their names and lights, and which defaults
-    are enabled (the number entities depend on that).
+    That is: which groups exist, their names and lights, which defaults are
+    enabled (the number entities depend on that) and which sensors and covers
+    the motion control uses (its entities and listeners depend on that).
     Pure value changes are not part of it.
     """
     return (
@@ -286,6 +297,7 @@ def _structure(entry: ConfigEntry) -> Hashable:
                 subentry.title,
                 tuple(subentry.data.get(CONF_ENTITIES, [])),
                 frozenset(defaults_from_options(subentry.data)),
+                (motion.structure() if (motion := motion_settings_from_options(subentry.data)) else None),
             )
             for subentry_id, subentry in group_subentries(entry).items()
         ),
@@ -378,8 +390,9 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
 
     If only values change (e.g. via the number entities or the "apply when on"
     switch), nothing is reloaded, so the light entities do not disappear briefly.
-    If a group is added, removed or renamed, its lights change, or a default is
-    enabled or disabled, the entry is reloaded.
+    If a group is added, removed or renamed, its lights change, a default is
+    enabled or disabled, or the sensors or covers of the motion control change,
+    the entry is reloaded.
     """
     runtime = entry.runtime_data
     if not is_global(entry):
@@ -390,7 +403,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
         )
 
     if _structure(entry) != runtime.structure:
-        _LOGGER.debug("%s: groups, lights or enabled defaults changed, reloading", entry.title)
+        _LOGGER.debug("%s: groups, lights, enabled defaults or motion sensors changed, reloading", entry.title)
         await hass.config_entries.async_reload(entry.entry_id)
         return
     _LOGGER.debug("%s: settings changed, applying without a reload", entry.title)
@@ -403,6 +416,8 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
             defaults_from_options(subentry.data),
             apply_when_on_from_options(subentry.data),
             on_when_all_on_from_options(subentry.data),
+            motion_settings_from_options(subentry.data),
+            motion_enabled_from_options(subentry.data),
         )
 
 
