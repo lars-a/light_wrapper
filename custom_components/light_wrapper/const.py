@@ -68,6 +68,9 @@ CONF_AREA = "area_id"
 # after a delay without motion. All keys live in subentry.data; they are
 # collected in a section of the group dialog.
 CONF_MOTION_SECTION = "motion"
+# The other sections of the group dialog
+CONF_LIGHTS_SECTION = "lights"
+CONF_DEFAULTS_SECTION = "defaults"
 CONF_MOTION_SENSORS = "motion_sensors"
 CONF_MOTION_OFF_DELAY = "motion_off_delay"
 CONF_ILLUMINANCE_SENSOR = "illuminance_sensor"

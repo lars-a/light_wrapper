@@ -43,6 +43,7 @@ from custom_components.light_wrapper.motion import ATTR_TURNED_ON_BY_MOTION
 
 from .conftest import (
     WRAPPER_ID,
+    form_input,
     group_data,
     group_id,
     group_settings,
@@ -50,6 +51,7 @@ from .conftest import (
     set_member,
     setup_groups,
     setup_wrapper,
+    suggested_values,
     switch_entity_id,
 )
 
@@ -432,7 +434,7 @@ async def _add_group(hass: HomeAssistant, entry, motion: dict[str, Any]):
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: motion},
+        form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: motion}),
     )
     await hass.async_block_till_done()
     return result
@@ -522,25 +524,18 @@ async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> N
         (entry.entry_id, SUBENTRY_TYPE_GROUP),
         context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
     )
-    section_key = next(
-        key for key in result["data_schema"].schema if str(key) == CONF_MOTION_SECTION
-    )
-    suggested = {
-        str(key): key.description["suggested_value"]
-        for key in result["data_schema"].schema[section_key].schema.schema
-        if key.description and "suggested_value" in key.description
-    }
+    suggested = suggested_values(result)
     assert suggested[CONF_MOTION_SENSORS] == [MOTION]
     assert suggested[CONF_MOTION_OFF_DELAY] == 60
     assert suggested[CONF_ILLUMINANCE_IN_ROOM] is True
 
     await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
+        form_input({
             CONF_NAME: "Wohnzimmer",
             CONF_ENTITIES: [LIGHT],
             CONF_MOTION_SECTION: {CONF_MOTION_SENSORS: [MOTION], CONF_MOTION_OFF_DELAY: 30},
-        },
+        }),
     )
     await hass.async_block_till_done()
     assert group_data(entry)[CONF_MOTION_ENABLED] is False
@@ -554,7 +549,7 @@ async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> N
     )
     await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: {}},
+        form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: {}}),
     )
     await hass.async_block_till_done()
     assert group_data(entry) == {CONF_ENTITIES: [LIGHT]}

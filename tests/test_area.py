@@ -10,7 +10,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from custom_components.light_wrapper.const import CONF_AREA, DOMAIN, SUBENTRY_TYPE_GROUP
 
-from .conftest import find_device, group_id, set_member, setup_groups
+from .conftest import find_device, form_input, group_id, set_member, setup_groups
 
 LIGHT = "light.decke"
 
@@ -22,7 +22,7 @@ async def _add_group(hass: HomeAssistant, entry, **extra):
     )
     assert CONF_AREA in {str(key) for key in result["data_schema"].schema}
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_NAME: "Deckenlicht", CONF_ENTITIES: [LIGHT], **extra}
+        result["flow_id"], form_input({CONF_NAME: "Deckenlicht", CONF_ENTITIES: [LIGHT], **extra})
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY

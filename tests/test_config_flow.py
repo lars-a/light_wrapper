@@ -32,6 +32,8 @@ from custom_components.light_wrapper.const import (
 
 from .conftest import (
     find_device,
+    form_fields,
+    form_input,
     global_number_entity_id,
     group_data,
     group_id,
@@ -40,6 +42,7 @@ from .conftest import (
     setup_global,
     setup_groups,
     setup_wrapper,
+    suggested_values,
 )
 
 CT_LIGHT = "light.decke"
@@ -47,17 +50,12 @@ DIM_LIGHT = "light.stehlampe"
 
 
 def _suggested(result) -> dict:
-    return {
-        str(key): key.description["suggested_value"]
-        for key in result["data_schema"].schema
-        if key.description and "suggested_value" in key.description
-    }
+    return suggested_values(result)
 
 
 def _color_temp_selector_config(result) -> dict:
-    for key, value in result["data_schema"].schema.items():
-        if str(key) == CONF_DEFAULT_COLOR_TEMP:
-            return value.config
+    if (value := form_fields(result).get(CONF_DEFAULT_COLOR_TEMP)) is not None:
+        return value.config
     raise AssertionError("No color temperature slider in the form")
 
 
@@ -196,7 +194,7 @@ async def test_add_group(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
+        form_input({
             CONF_NAME: "Wohnzimmer",
             CONF_ENTITIES: [CT_LIGHT, DIM_LIGHT],
             CONF_USE_DEFAULT_BRIGHTNESS: True,
@@ -208,7 +206,7 @@ async def test_add_group(hass: HomeAssistant) -> None:
             CONF_USE_DEFAULT_TRANSITION_OFF: False,
             CONF_DEFAULT_TRANSITION_OFF: 3,
             CONF_APPLY_WHEN_ON: True,
-        },
+        }),
     )
     await hass.async_block_till_done()
 
@@ -239,7 +237,7 @@ async def test_add_group_without_defaults(hass: HomeAssistant) -> None:
     # Sliders always have a value; the toggles decide
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
+        form_input({
             CONF_NAME: "Flur",
             CONF_ENTITIES: [CT_LIGHT],
             CONF_USE_DEFAULT_BRIGHTNESS: False,
@@ -247,7 +245,7 @@ async def test_add_group_without_defaults(hass: HomeAssistant) -> None:
             CONF_USE_DEFAULT_COLOR_TEMP: False,
             CONF_DEFAULT_COLOR_TEMP: 4000,
             CONF_APPLY_WHEN_ON: False,
-        },
+        }),
     )
     await hass.async_block_till_done()
 
@@ -259,10 +257,10 @@ async def test_add_group_requires_lights(hass: HomeAssistant) -> None:
     entry = await setup_groups(hass)
     result = await _add_group_flow(hass, entry)
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_NAME: "Leer", CONF_ENTITIES: []}
+        result["flow_id"], form_input({CONF_NAME: "Leer", CONF_ENTITIES: []})
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {CONF_ENTITIES: "no_entities"}
+    assert result["errors"] == {"base": "no_entities"}
 
 
 async def test_add_group_clamps_color_temp_to_selected_lights(hass: HomeAssistant) -> None:
@@ -275,12 +273,12 @@ async def test_add_group_clamps_color_temp_to_selected_lights(hass: HomeAssistan
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
+        form_input({
             CONF_NAME: "Flur",
             CONF_ENTITIES: [CT_LIGHT],
             CONF_USE_DEFAULT_COLOR_TEMP: True,
             CONF_DEFAULT_COLOR_TEMP: 6500,
-        },
+        }),
     )
     await hass.async_block_till_done()
 
@@ -317,14 +315,14 @@ async def test_reconfigure_group(hass: HomeAssistant) -> None:
     # Rename, disable brightness, add the floor lamp
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
+        form_input({
             CONF_NAME: "Stube",
             CONF_ENTITIES: [CT_LIGHT, DIM_LIGHT],
             CONF_USE_DEFAULT_BRIGHTNESS: False,
             CONF_DEFAULT_BRIGHTNESS: 60,
             CONF_USE_DEFAULT_COLOR_TEMP: True,
             CONF_DEFAULT_COLOR_TEMP: 3000,
-        },
+        }),
     )
     await hass.async_block_till_done()
 
@@ -355,10 +353,10 @@ async def test_reconfigure_requires_lights(hass: HomeAssistant) -> None:
 
     result = await _reconfigure_flow(hass, entry)
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_NAME: "Wohnzimmer", CONF_ENTITIES: []}
+        result["flow_id"], form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: []})
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {CONF_ENTITIES: "no_entities"}
+    assert result["errors"] == {"base": "no_entities"}
 
 
 async def test_reconfigure_enables_default_with_slider_fallback(hass: HomeAssistant) -> None:
@@ -373,7 +371,7 @@ async def test_reconfigure_enables_default_with_slider_fallback(hass: HomeAssist
     # Toggle on, slider untouched -> start value is used
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {CONF_ENTITIES: [CT_LIGHT], CONF_USE_DEFAULT_BRIGHTNESS: True},
+        form_input({CONF_ENTITIES: [CT_LIGHT], CONF_USE_DEFAULT_BRIGHTNESS: True}),
     )
     await hass.async_block_till_done()
 
@@ -452,7 +450,7 @@ async def test_reconfigure_on_when_all_on(hass: HomeAssistant) -> None:
 
     result = await _reconfigure_flow(hass, entry)
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_ENTITIES: [CT_LIGHT], CONF_ON_WHEN_ALL_ON: True}
+        result["flow_id"], form_input({CONF_ENTITIES: [CT_LIGHT], CONF_ON_WHEN_ALL_ON: True})
     )
     await hass.async_block_till_done()
     assert group_data(entry) == {CONF_ENTITIES: [CT_LIGHT], CONF_ON_WHEN_ALL_ON: True}
@@ -461,7 +459,20 @@ async def test_reconfigure_on_when_all_on(hass: HomeAssistant) -> None:
     result = await _reconfigure_flow(hass, entry)
     assert _suggested(result)[CONF_ON_WHEN_ALL_ON] is True
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_ENTITIES: [CT_LIGHT], CONF_ON_WHEN_ALL_ON: False}
+        result["flow_id"], form_input({CONF_ENTITIES: [CT_LIGHT], CONF_ON_WHEN_ALL_ON: False})
     )
     await hass.async_block_till_done()
     assert group_data(entry) == {CONF_ENTITIES: [CT_LIGHT]}
+
+
+async def test_group_dialog_sections(hass: HomeAssistant) -> None:
+    set_member(hass, CT_LIGHT, "off")
+    entry = await setup_wrapper(hass, [CT_LIGHT])
+
+    for result in (await _add_group_flow(hass, entry), await _reconfigure_flow(hass, entry)):
+        keys = [str(key) for key in result["data_schema"].schema]
+        assert keys[-3:] == ["lights", "defaults", "motion"]
+        fields = form_fields(result)
+        assert CONF_ENTITIES in fields
+        assert CONF_HIDE_MEMBERS in fields
+        assert CONF_APPLY_WHEN_ON in fields

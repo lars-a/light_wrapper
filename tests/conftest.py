@@ -16,6 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.light_wrapper import LightWrapperData, group_subentries
+from custom_components.light_wrapper.config_flow import SECTION_FIELDS, _flatten, _nest
 from custom_components.light_wrapper.const import (
     CONF_ENTRY_TYPE,
     DOMAIN,
@@ -206,3 +207,33 @@ def calls_by_entity(mock) -> dict[str, tuple[str, dict[str, Any]]]:
             assert entity_id not in result, f"{entity_id} was called more than once"
             result[entity_id] = (service, dict(data))
     return result
+
+
+def form_input(values: dict[str, Any]) -> dict[str, Any]:
+    """Group dialog input: flat values (sections allowed too) split into the sections."""
+    return _nest(_flatten(values))
+
+
+def form_fields(result) -> dict[str, Any]:
+    """All fields of a group dialog with their selectors, sections resolved, in order."""
+    fields: dict[str, Any] = {}
+    for key, value in result["data_schema"].schema.items():
+        if str(key) in SECTION_FIELDS:
+            fields.update({str(k): v for k, v in value.schema.schema.items()})
+        else:
+            fields[str(key)] = value
+    return fields
+
+
+def suggested_values(result) -> dict[str, Any]:
+    """Prefilled values of a dialog, sections resolved."""
+    values: dict[str, Any] = {}
+    schema = result["data_schema"].schema
+    markers = list(schema)
+    for key in markers:
+        if str(key) in SECTION_FIELDS:
+            markers.extend(schema[key].schema.schema)
+    for key in markers:
+        if key.description and "suggested_value" in key.description:
+            values[str(key)] = key.description["suggested_value"]
+    return values

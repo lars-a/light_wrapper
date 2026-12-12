@@ -32,10 +32,12 @@ from .const import (
     CONF_APPLY_WHEN_ON,
     CONF_AREA,
     CONF_COVERS,
+    CONF_DEFAULTS_SECTION,
     CONF_ILLUMINANCE_IN_ROOM,
     CONF_ILLUMINANCE_OFF,
     CONF_ILLUMINANCE_ON,
     CONF_ILLUMINANCE_SENSOR,
+    CONF_LIGHTS_SECTION,
     CONF_MOTION_ENABLED,
     CONF_MOTION_OFF_DELAY,
     CONF_MOTION_SECTION,
@@ -68,8 +70,10 @@ from .const import (
     FALLBACK_COLOR_TEMP_KELVIN,
     FALLBACK_TRANSITION,
     MAX_BRIGHTNESS_PCT,
+    MAX_COLOR_TEMP_KELVIN,
     MAX_TRANSITION,
     MIN_BRIGHTNESS_PCT,
+    MIN_COLOR_TEMP_KELVIN,
     MIN_TRANSITION,
     SUBENTRY_TYPE_GROUP,
     TRANSITION_STEP,
@@ -153,12 +157,8 @@ def _motion_schema() -> vol.Schema:
     )
 
 
-def _group_schema(
-    exclude_entities: list[str],
-    color_temp_bounds: tuple[int, int],
-    *,
-    motion_collapsed: bool = True,
-) -> vol.Schema:
+def _lights_schema(exclude_entities: list[str]) -> vol.Schema:
+    """Fields of the "Lights" section: members, icons and group state."""
     return vol.Schema(
         {
             vol.Required(CONF_ENTITIES): selector.EntitySelector(
@@ -174,6 +174,16 @@ def _group_schema(
                 )
                 for key in ICON_KEYS
             },
+            vol.Optional(CONF_ON_WHEN_ALL_ON): selector.BooleanSelector(),
+            vol.Optional(CONF_HIDE_MEMBERS): selector.BooleanSelector(),
+        }
+    )
+
+
+def _defaults_schema(color_temp_bounds: tuple[int, int]) -> vol.Schema:
+    """Fields of the "Defaults" section."""
+    return vol.Schema(
+        {
             vol.Optional(CONF_USE_DEFAULT_BRIGHTNESS): selector.BooleanSelector(),
             vol.Optional(CONF_DEFAULT_BRIGHTNESS): selector.NumberSelector(
                 selector.NumberSelectorConfig(
@@ -196,13 +206,60 @@ def _group_schema(
             ),
             **_transition_fields(),
             vol.Optional(CONF_APPLY_WHEN_ON): selector.BooleanSelector(),
-            vol.Optional(CONF_ON_WHEN_ALL_ON): selector.BooleanSelector(),
-            vol.Optional(CONF_HIDE_MEMBERS): selector.BooleanSelector(),
+        }
+    )
+
+
+# Fields of each section of the group dialog. The settings are stored flat in
+# subentry.data; the sections only exist in the form.
+SECTION_FIELDS: dict[str, tuple[str, ...]] = {
+    name: tuple(str(key) for key in schema.schema)
+    for name, schema in (
+        (CONF_LIGHTS_SECTION, _lights_schema([])),
+        (CONF_DEFAULTS_SECTION, _defaults_schema((MIN_COLOR_TEMP_KELVIN, MAX_COLOR_TEMP_KELVIN))),
+        (CONF_MOTION_SECTION, _motion_schema()),
+    )
+}
+
+
+def _group_schema(
+    exclude_entities: list[str],
+    color_temp_bounds: tuple[int, int],
+    *,
+    motion_collapsed: bool = True,
+) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_LIGHTS_SECTION): section(_lights_schema(exclude_entities)),
+            vol.Optional(CONF_DEFAULTS_SECTION): section(_defaults_schema(color_temp_bounds)),
             vol.Optional(CONF_MOTION_SECTION): section(
                 _motion_schema(), {"collapsed": motion_collapsed}
             ),
         }
     )
+
+
+def _flatten(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Form values with the sections resolved into one level."""
+    values: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if key in SECTION_FIELDS and isinstance(value, Mapping):
+            values.update(value)
+        else:
+            values[key] = value
+    return values
+
+
+def _nest(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Flat form values split into the sections (other keys stay on top)."""
+    nested: dict[str, Any] = {
+        key: value
+        for key, value in values.items()
+        if not any(key in fields for fields in SECTION_FIELDS.values())
+    }
+    for name, fields in SECTION_FIELDS.items():
+        nested[name] = {key: values[key] for key in fields if key in values}
+    return nested
 
 
 def _global_schema() -> vol.Schema:
@@ -235,7 +292,7 @@ def _toggle_options(
 def _group_form_values(
     options: Mapping[str, Any], color_temp_bounds: tuple[int, int]
 ) -> dict[str, Any]:
-    """Convert a group's stored settings to form values.
+    """Convert a group's stored settings to form values (split into the sections).
 
     The color temperature is limited to the slider's range; otherwise the form
     could not be submitted with the prefilled value.
@@ -249,7 +306,7 @@ def _group_form_values(
     for key in ICON_KEYS:
         if options.get(key):
             values[key] = options[key]
-    motion: dict[str, Any] = {
+    values.update({
         CONF_MOTION_SENSORS: list(options.get(CONF_MOTION_SENSORS, [])),
         CONF_MOTION_OFF_DELAY: options.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY),
         CONF_ILLUMINANCE_IN_ROOM: options.get(
@@ -258,21 +315,19 @@ def _group_form_values(
         CONF_ILLUMINANCE_ON: options.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON),
         CONF_ILLUMINANCE_OFF: options.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF),
         CONF_COVERS: list(options.get(CONF_COVERS, [])),
-    }
+    })
     if options.get(CONF_ILLUMINANCE_SENSOR):
-        motion[CONF_ILLUMINANCE_SENSOR] = options[CONF_ILLUMINANCE_SENSOR]
-    values[CONF_MOTION_SECTION] = motion
-    return values
+        values[CONF_ILLUMINANCE_SENSOR] = options[CONF_ILLUMINANCE_SENSOR]
+    return _nest(values)
 
 
-def _motion_options(user_input: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
-    """Convert the motion section to settings; returns (settings, error).
+def _motion_options(motion: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Convert the motion fields (flat form values) to settings; returns (settings, error).
 
     Without motion sensors nothing is stored. The off delay is stored with the
     sensors, the on threshold with the illuminance sensor; the off threshold
     and "in room" (False) only for a sensor outside the room.
     """
-    motion = user_input.get(CONF_MOTION_SECTION) or {}
     sensors = list(motion.get(CONF_MOTION_SENSORS) or [])
     illuminance_sensor = motion.get(CONF_ILLUMINANCE_SENSOR) or None
     covers = list(motion.get(CONF_COVERS) or [])
@@ -312,12 +367,14 @@ def _group_options(
     The color temperature is limited to the common range of the selected lights
     (the selection may have changed in the same form).
 
-    Returns (settings, errors).
+    Returns (settings, errors). Errors are reported for the whole form, because
+    the fields are inside sections.
     """
+    user_input = _flatten(user_input)
     errors: dict[str, str] = {}
     options: dict[str, Any] = {CONF_ENTITIES: list(user_input.get(CONF_ENTITIES, []))}
     if not options[CONF_ENTITIES]:
-        errors[CONF_ENTITIES] = "no_entities"
+        errors["base"] = "no_entities"
     options.update(_toggle_options(user_input, _GROUP_TOGGLES))
     if not apply_when_on_from_options(user_input):
         options[CONF_APPLY_WHEN_ON] = False
@@ -334,7 +391,7 @@ def _group_options(
             color_temp_range(hass, options[CONF_ENTITIES]),
         )
     motion, motion_error = _motion_options(user_input)
-    if motion_error:
+    if motion_error and not errors:
         errors["base"] = motion_error
     options.update(motion)
     return options, errors

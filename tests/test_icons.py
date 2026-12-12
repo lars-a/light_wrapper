@@ -14,7 +14,16 @@ from custom_components.light_wrapper.const import (
     SUBENTRY_TYPE_GROUP,
 )
 
-from .conftest import WRAPPER_ID, group_data, group_id, set_member, setup_wrapper
+from .conftest import (
+    WRAPPER_ID,
+    form_fields,
+    form_input,
+    group_data,
+    group_id,
+    set_member,
+    setup_wrapper,
+    suggested_values,
+)
 
 LIGHT = "light.decke"
 
@@ -64,12 +73,10 @@ async def test_icons_in_edit_dialog(hass: HomeAssistant) -> None:
             (entry.entry_id, SUBENTRY_TYPE_GROUP),
             context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
         )
-        suggested = {
-            str(key): key.description["suggested_value"]
-            for key in result["data_schema"].schema
-            if key.description and "suggested_value" in key.description
-        }
-        await hass.config_entries.subentries.async_configure(result["flow_id"], user_input)
+        suggested = suggested_values(result)
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"], form_input(user_input)
+        )
         await hass.async_block_till_done()
         return suggested
 
@@ -101,6 +108,6 @@ async def test_icon_fields_follow_the_lights(hass: HomeAssistant) -> None:
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, SUBENTRY_TYPE_GROUP), context=context
         )
-        keys = [str(key) for key in result["data_schema"].schema]
+        keys = list(form_fields(result))
         position = keys.index(CONF_ENTITIES)
         assert keys[position + 1 : position + 3] == [CONF_ICON_ON, CONF_ICON_OFF]
