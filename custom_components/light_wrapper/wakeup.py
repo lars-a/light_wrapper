@@ -16,6 +16,9 @@ reached and the group stays on.
   less than "restart jump" minutes later than the previous one is ignored, so
   snoozing does not restart the wake-up light. Without a restart jump every
   new alarm time starts a new wake-up.
+- The "Wake-up light" switch pauses it: a running wake-up stops, and none
+  starts while it is off. Switched on again during the window, the wake-up
+  starts at the point it would have reached by now.
 - If the window has already begun when a new alarm time arrives (or after a
   restart during a wake-up), the wake-up starts at the point it would have
   reached by now.
@@ -52,8 +55,10 @@ from .const import (
     CONF_WAKEUP_COLOR_TEMP_END,
     CONF_WAKEUP_COLOR_TEMP_START,
     CONF_WAKEUP_DURATION,
+    CONF_WAKEUP_ENABLED,
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
+    DEFAULT_WAKEUP_ENABLED,
     FALLBACK_WAKEUP_BRIGHTNESS_END,
     FALLBACK_WAKEUP_BRIGHTNESS_START,
     FALLBACK_WAKEUP_COLOR_TEMP_END,
@@ -91,6 +96,8 @@ class WakeupSettings:
     brightness_end: int = FALLBACK_WAKEUP_BRIGHTNESS_END  # %
     color_temp_start: int = FALLBACK_WAKEUP_COLOR_TEMP_START  # K
     color_temp_end: int = FALLBACK_WAKEUP_COLOR_TEMP_END  # K
+    # The "Wake-up light" switch (no reload when it changes)
+    enabled: bool = DEFAULT_WAKEUP_ENABLED
 
     @property
     def window(self) -> timedelta:
@@ -126,6 +133,7 @@ def wakeup_settings_from_options(options: Mapping[str, Any]) -> WakeupSettings |
             options.get(CONF_WAKEUP_COLOR_TEMP_START, FALLBACK_WAKEUP_COLOR_TEMP_START)
         ),
         color_temp_end=int(options.get(CONF_WAKEUP_COLOR_TEMP_END, FALLBACK_WAKEUP_COLOR_TEMP_END)),
+        enabled=bool(options.get(CONF_WAKEUP_ENABLED, DEFAULT_WAKEUP_ENABLED)),
     )
 
 
@@ -241,6 +249,11 @@ class WakeupController:
     @callback
     def async_settings_changed(self) -> None:
         """Settings changed without a reload: apply them to a running or scheduled wake-up."""
+        if not self._settings.enabled:
+            if self._active:
+                _LOGGER.debug("%s: wake-up light paused, stopping", self._light.entity_id)
+                self._async_stop_ramp(log=False)
+            return
         if self._active:
             self._async_cancel_step()
             self._async_step()
@@ -325,6 +338,9 @@ class WakeupController:
     @callback
     def _async_begin(self, *, resume: bool) -> None:
         entity_id = self._light.entity_id
+        if not self._settings.enabled:
+            _LOGGER.debug("%s: wake-up light paused, no wake-up", entity_id)
+            return
         if not self._person_home():
             _LOGGER.debug("%s: %s is not at home, no wake-up", entity_id, self._settings.person)
             return

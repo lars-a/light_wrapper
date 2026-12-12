@@ -9,7 +9,17 @@ from unittest.mock import patch
 import pytest
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_ENTITIES, CONF_NAME, SERVICE_TURN_ON, STATE_ON
+from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    CONF_ENTITIES,
+    CONF_NAME,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
+)
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
@@ -23,6 +33,7 @@ from custom_components.light_wrapper.const import (
     CONF_WAKEUP_COLOR_TEMP_END,
     CONF_WAKEUP_COLOR_TEMP_START,
     CONF_WAKEUP_DURATION,
+    CONF_WAKEUP_ENABLED,
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
     CONF_WAKEUP_SECTION,
@@ -36,10 +47,12 @@ from .conftest import (
     group_data,
     group_id,
     group_settings,
+    number_entity_id,
     set_member,
     setup_groups,
     setup_wrapper,
     suggested_values,
+    switch_entity_id,
 )
 
 LIGHT = "light.decke"
@@ -289,6 +302,86 @@ async def test_settings_change_without_reload(hass: HomeAssistant, clock, member
     assert member_calls.call_count == 1
 
 
+# --------------------------------------------------------------------------- entities
+
+
+async def _switch(hass: HomeAssistant, entity_id: str, service: str) -> None:
+    await hass.services.async_call(
+        SWITCH_DOMAIN, service, {ATTR_ENTITY_ID: entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_switch_pauses_wakeup(hass: HomeAssistant, clock, member_calls) -> None:
+    entry, _alarm = await _setup(hass, clock)
+    switch_id = switch_entity_id(hass, entry, CONF_WAKEUP_ENABLED)
+    assert hass.states.get(switch_id).state == STATE_ON
+    runtime = entry.runtime_data
+
+    await _switch(hass, switch_id, SERVICE_TURN_OFF)
+    assert group_data(entry)[CONF_WAKEUP_ENABLED] is False
+    assert entry.runtime_data is runtime  # no reload
+    assert hass.states.get(switch_id).state == STATE_OFF
+
+    await _advance(hass, clock, 10 * 60 + 1)
+    assert member_calls.call_count == 0
+
+    # Switched on during the window: starts at once
+    await _switch(hass, switch_id, SERVICE_TURN_ON)
+    assert CONF_WAKEUP_ENABLED not in group_data(entry)
+    assert member_calls.call_count == 1
+
+
+async def test_switch_stops_running_wakeup(hass: HomeAssistant, clock, member_calls) -> None:
+    entry, _alarm = await _setup(hass, clock, alarm_in=20)
+    assert member_calls.call_count == 1
+    assert hass.states.get(WRAPPER_ID).attributes[ATTR_WAKEUP_ACTIVE] is True
+
+    await _switch(hass, switch_entity_id(hass, entry, CONF_WAKEUP_ENABLED), SERVICE_TURN_OFF)
+    assert hass.states.get(WRAPPER_ID).attributes[ATTR_WAKEUP_ACTIVE] is False
+    member_calls.reset_mock()
+    await _run_until(hass, clock, clock.now + timedelta(minutes=2))
+    assert member_calls.call_count == 0
+
+
+async def test_number_entities(hass: HomeAssistant, clock, member_calls) -> None:
+    entry, _alarm = await _setup(hass, clock)
+    runtime = entry.runtime_data
+    values = {
+        CONF_WAKEUP_BRIGHTNESS_START: 10,
+        CONF_WAKEUP_BRIGHTNESS_END: 90,
+        CONF_WAKEUP_COLOR_TEMP_START: 2500,
+        CONF_WAKEUP_COLOR_TEMP_END: 5000,
+        # Last: the window (40 min before the alarm) begins at once
+        CONF_WAKEUP_DURATION: 40,
+    }
+    for key, value in values.items():
+        entity_id = number_entity_id(hass, entry, key)
+        assert entity_id is not None, key
+        await hass.services.async_call(
+            NUMBER_DOMAIN, "set_value", {ATTR_ENTITY_ID: entity_id, "value": value}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert group_data(entry)[key] == value
+        assert float(hass.states.get(entity_id).state) == value
+    assert entry.runtime_data is runtime  # no reload
+
+    wakeup = group_settings(entry).wakeup
+    assert (wakeup.duration, wakeup.brightness_start, wakeup.color_temp_end) == (40, 10, 5000)
+    ((_service, _entity_ids, data),) = _calls(member_calls)
+    # Start values: 10 % and 2500 K
+    assert 25 <= data["brightness"] <= 27
+    assert 2500 <= data["color_temp_kelvin"] <= 2510
+
+
+async def test_no_wakeup_entities_without_sensor(hass: HomeAssistant) -> None:
+    set_member(hass, LIGHT, "off")
+    entry = await setup_wrapper(hass, [LIGHT])
+    assert switch_entity_id(hass, entry, CONF_WAKEUP_ENABLED) is None
+    for key in (CONF_WAKEUP_DURATION, CONF_WAKEUP_BRIGHTNESS_START, CONF_WAKEUP_COLOR_TEMP_END):
+        assert number_entity_id(hass, entry, key) is None
+
+
 # --------------------------------------------------------------------------- dialog
 
 
@@ -392,3 +485,23 @@ async def test_reconfigure_prefills_wakeup(hass: HomeAssistant, clock) -> None:
     await hass.async_block_till_done()
     assert group_data(entry) == {CONF_ENTITIES: [LIGHT]}
     assert group_settings(entry).wakeup is None
+
+
+async def test_reconfigure_keeps_paused_wakeup(hass: HomeAssistant, clock) -> None:
+    entry, _alarm = await _setup(hass, clock, **{CONF_WAKEUP_ENABLED: False})
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_GROUP),
+        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
+    )
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        form_input({
+            CONF_NAME: "Wohnzimmer",
+            CONF_ENTITIES: [LIGHT],
+            CONF_WAKEUP_SECTION: {CONF_WAKEUP_ALARM_SENSOR: ALARM, CONF_WAKEUP_DURATION: 20},
+        }),
+    )
+    await hass.async_block_till_done()
+    assert group_data(entry)[CONF_WAKEUP_ENABLED] is False
+    assert group_data(entry)[CONF_WAKEUP_DURATION] == 20

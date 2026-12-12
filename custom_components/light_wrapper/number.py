@@ -1,4 +1,4 @@
-"""Number platform: defaults and motion control settings in the UI and in automations."""
+"""Number platform: defaults, motion control and wake-up light settings in the UI and in automations."""
 
 from __future__ import annotations
 
@@ -18,6 +18,13 @@ from .const import (
     CONF_ILLUMINANCE_OFF,
     CONF_ILLUMINANCE_ON,
     CONF_MOTION_OFF_DELAY,
+    CONF_WAKEUP_BRIGHTNESS_END,
+    CONF_WAKEUP_BRIGHTNESS_START,
+    CONF_WAKEUP_COLOR_TEMP_END,
+    CONF_WAKEUP_COLOR_TEMP_START,
+    CONF_WAKEUP_DURATION,
+    MAX_WAKEUP_DURATION,
+    MIN_WAKEUP_DURATION,
     MAX_BRIGHTNESS_PCT,
     MAX_ILLUMINANCE,
     MAX_MOTION_OFF_DELAY,
@@ -32,7 +39,7 @@ from .const import (
     TRANSITION_STEP,
 )
 from .capabilities import member_capabilities
-from .entity import LightWrapperSettingEntity, color_temp_range
+from .entity import LightWrapperSettingEntity, clamp, color_temp_range
 from .motion import MotionSettings
 
 
@@ -43,8 +50,10 @@ async def async_setup_entry(
 ) -> None:
     """Create a number entity only for enabled defaults.
 
-    The global entry only has the transitions; groups have all defaults and,
-    with motion sensors, the off delay and the illuminance thresholds they use.
+    The global entry only has the transitions; groups have all defaults,
+    with motion sensors the off delay and the illuminance thresholds they use,
+    and with an alarm sensor the wake-up light's duration, brightness and
+    color temperature.
     """
     runtime = entry.runtime_data
     if is_global(entry):
@@ -69,6 +78,11 @@ async def async_setup_entry(
                     number_class(entry, subentry_id)
                     for number_class in _motion_number_classes(motion)
                 ),
+                config_subentry_id=subentry_id,
+            )
+        if data.wakeup is not None:
+            async_add_entities(
+                (number_class(entry, subentry_id) for number_class in _WAKEUP_NUMBER_CLASSES),
                 config_subentry_id=subentry_id,
             )
 
@@ -105,15 +119,13 @@ class DefaultBrightnessNumber(_DefaultValueNumber):
     _attr_native_unit_of_measurement = PERCENTAGE
 
 
-class DefaultColorTempNumber(_DefaultValueNumber):
-    """Only available if at least one member supports color temperature.
+class _MemberColorTempNumber(LightWrapperSettingEntity, NumberEntity):
+    """Color temperature: only available if at least one member supports it.
 
     The range is the common range of all members with color temperature and
     is recalculated on every state change of a member.
     """
 
-    _option_key = CONF_DEFAULT_COLOR_TEMP
-    _attr_translation_key = "default_color_temp"
     _attr_icon = "mdi:thermometer"
     _attr_native_min_value = MIN_COLOR_TEMP_KELVIN
     _attr_native_max_value = MAX_COLOR_TEMP_KELVIN
@@ -163,6 +175,11 @@ class DefaultTransitionOnNumber(_DefaultTransitionNumber):
 class DefaultTransitionOffNumber(_DefaultTransitionNumber):
     _option_key = CONF_DEFAULT_TRANSITION_OFF
     _attr_translation_key = "default_transition_off"
+
+
+class DefaultColorTempNumber(_MemberColorTempNumber, _DefaultValueNumber):
+    _option_key = CONF_DEFAULT_COLOR_TEMP
+    _attr_translation_key = "default_color_temp"
 
 
 _NUMBER_CLASSES: dict[str, type[_DefaultValueNumber]] = {
@@ -218,3 +235,80 @@ class IlluminanceOffNumber(_MotionNumber):
     _attr_native_min_value = MIN_ILLUMINANCE
     _attr_native_max_value = MAX_ILLUMINANCE
     _attr_native_unit_of_measurement = LIGHT_LUX
+
+
+class _WakeupNumber(LightWrapperSettingEntity, NumberEntity):
+    """Wake-up light setting as a slider; changes are stored in the group's settings."""
+
+    _attr_mode = NumberMode.SLIDER
+    _attr_native_step = 1
+    _attribute: str
+
+    @property
+    def native_value(self) -> float | None:
+        if (wakeup := self._data.wakeup) is None:
+            return None
+        return getattr(wakeup, self._attribute)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store(int(round(value)))
+
+
+class WakeupDurationNumber(_WakeupNumber):
+    _option_key = CONF_WAKEUP_DURATION
+    _attribute = "duration"
+    _attr_translation_key = "wakeup_duration"
+    _attr_icon = "mdi:timer-outline"
+    _attr_native_min_value = MIN_WAKEUP_DURATION
+    _attr_native_max_value = MAX_WAKEUP_DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+
+class _WakeupBrightnessNumber(_WakeupNumber):
+    _attr_native_min_value = MIN_BRIGHTNESS_PCT
+    _attr_native_max_value = MAX_BRIGHTNESS_PCT
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+
+class WakeupBrightnessStartNumber(_WakeupBrightnessNumber):
+    _option_key = CONF_WAKEUP_BRIGHTNESS_START
+    _attribute = "brightness_start"
+    _attr_translation_key = "wakeup_brightness_start"
+    _attr_icon = "mdi:brightness-4"
+
+
+class WakeupBrightnessEndNumber(_WakeupBrightnessNumber):
+    _option_key = CONF_WAKEUP_BRIGHTNESS_END
+    _attribute = "brightness_end"
+    _attr_translation_key = "wakeup_brightness_end"
+    _attr_icon = "mdi:brightness-7"
+
+
+class _WakeupColorTempNumber(_MemberColorTempNumber, _WakeupNumber):
+    """Wake-up color temperature, limited to the common range of the members."""
+
+    _attr_native_step = 50
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store(clamp(int(round(value)), color_temp_range(self.hass, self._data.entities)))
+
+
+class WakeupColorTempStartNumber(_WakeupColorTempNumber):
+    _option_key = CONF_WAKEUP_COLOR_TEMP_START
+    _attribute = "color_temp_start"
+    _attr_translation_key = "wakeup_color_temp_start"
+
+
+class WakeupColorTempEndNumber(_WakeupColorTempNumber):
+    _option_key = CONF_WAKEUP_COLOR_TEMP_END
+    _attribute = "color_temp_end"
+    _attr_translation_key = "wakeup_color_temp_end"
+
+
+_WAKEUP_NUMBER_CLASSES: tuple[type[_WakeupNumber], ...] = (
+    WakeupDurationNumber,
+    WakeupBrightnessStartNumber,
+    WakeupBrightnessEndNumber,
+    WakeupColorTempStartNumber,
+    WakeupColorTempEndNumber,
+)

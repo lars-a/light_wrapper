@@ -74,6 +74,10 @@ Each light group gets a device with:
 | `number.<name>_motion_off_delay` | Off delay of the motion control in s (only with motion sensors) |
 | `number.<name>_motion_turn_on_below` | Motion only turns on below this illuminance, in lx (only with an illuminance sensor) |
 | `number.<name>_motion_turn_off_above` | Turns off above this illuminance, in lx (only with an illuminance sensor outside the room) |
+| `switch.<name>_wake_up_light` | Pause or resume the wake-up light (only with an alarm sensor, on by default) |
+| `number.<name>_wake_up_duration` | Duration of the wake-up light in min (only with an alarm sensor) |
+| `number.<name>_wake_up_start_brightness` / `_end_brightness` | Start and end brightness of the wake-up light in % (only with an alarm sensor) |
+| `number.<name>_wake_up_start_color_temperature` / `_end_color_temperature` | Start and end color temperature of the wake-up light in K (only with an alarm sensor; unavailable if none of the lights supports color temperature) |
 
 Entity IDs depend on the system language of Home Assistant; shown here for English.
 
@@ -150,6 +154,7 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 * **Turning off** the group stops a running wake-up light. Whether it is running is shown in the `wakeup_active` attribute of the light; a wake-up light that was running before a restart continues.
 * **Person at home** (optional, `person`, `device_tracker`, `binary_sensor` or `input_boolean`): the wake-up light only starts while it is `home` or `on`. Checked at the start time.
 * **Alarm changes:** a new alarm time schedules the wake-up light again. If its window has already begun, it starts at once at the point it would have reached by now. If the sensor becomes unavailable (no alarm set), a scheduled wake-up light is cancelled.
+* The **"Wake-up light"** switch pauses the wake-up light without changing its settings (for example during holidays): a running wake-up stops, and none starts while it is off. Switched on again during the window, it starts at once. Duration, brightness and color temperature can be changed with their number entities without a reload; a running wake-up continues with the new values.
 * **Restart on a jump of** (optional, 0–60 min): a phone's alarm moves forward when you snooze and only jumps to the next day when you dismiss the alarm. Once the wake-up light has started, a new alarm time that is less than this much later than the previous one is ignored, so snoozing does not restart it. Without this value (0) every new alarm time restarts the wake-up light from the start values.
 
 ## Group state

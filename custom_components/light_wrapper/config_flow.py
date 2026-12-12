@@ -83,6 +83,7 @@ from .const import (
     CONF_WAKEUP_COLOR_TEMP_END,
     CONF_WAKEUP_COLOR_TEMP_START,
     CONF_WAKEUP_DURATION,
+    CONF_WAKEUP_ENABLED,
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
     CONF_WAKEUP_SECTION,
@@ -664,9 +665,11 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             options, errors = _group_options(self.hass, user_input)
             if not errors:
-                # The "motion control" switch is not part of the dialog
+                # The "motion control" and "wake-up light" switches are not part of the dialog
                 if CONF_MOTION_ENABLED in subentry.data and CONF_MOTION_SENSORS in options:
                     options[CONF_MOTION_ENABLED] = subentry.data[CONF_MOTION_ENABLED]
+                if CONF_WAKEUP_ENABLED in subentry.data and CONF_WAKEUP_ALARM_SENSOR in options:
+                    options[CONF_WAKEUP_ENABLED] = subentry.data[CONF_WAKEUP_ENABLED]
                 return self.async_update_and_abort(
                     entry, subentry, title=user_input[CONF_NAME], data=options
                 )

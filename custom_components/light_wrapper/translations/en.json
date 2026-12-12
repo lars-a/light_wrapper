@@ -269,6 +269,21 @@
       },
       "illuminance_off": {
         "name": "Motion turn off above"
+      },
+      "wakeup_duration": {
+        "name": "Wake-up duration"
+      },
+      "wakeup_brightness_start": {
+        "name": "Wake-up start brightness"
+      },
+      "wakeup_brightness_end": {
+        "name": "Wake-up end brightness"
+      },
+      "wakeup_color_temp_start": {
+        "name": "Wake-up start color temperature"
+      },
+      "wakeup_color_temp_end": {
+        "name": "Wake-up end color temperature"
       }
     },
     "switch": {
@@ -277,6 +292,9 @@
       },
       "motion_enabled": {
         "name": "Motion control"
+      },
+      "wakeup_enabled": {
+        "name": "Wake-up light"
       }
     }
   },

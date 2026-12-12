@@ -74,6 +74,10 @@ Pro Lichtgruppe entsteht ein Gerät mit:
 | `number.<name>_bewegung_nachlaufzeit` | Nachlaufzeit der Bewegungssteuerung in s (nur mit Bewegungsmeldern) |
 | `number.<name>_bewegung_einschalten_unter` | Bewegung schaltet nur unter dieser Helligkeit ein, in lx (nur mit Lichtsensor) |
 | `number.<name>_bewegung_ausschalten_uber` | Schaltet über dieser Helligkeit aus, in lx (nur mit Lichtsensor außerhalb des Raums) |
+| `switch.<name>_lichtwecker` | Lichtwecker pausieren oder fortsetzen (nur mit Weckzeit-Sensor, standardmäßig an) |
+| `number.<name>_lichtwecker_dauer` | Dauer des Lichtweckers in min (nur mit Weckzeit-Sensor) |
+| `number.<name>_lichtwecker_start_helligkeit` / `_end_helligkeit` | Start- und End-Helligkeit des Lichtweckers in % (nur mit Weckzeit-Sensor) |
+| `number.<name>_lichtwecker_start_farbtemperatur` / `_end_farbtemperatur` | Start- und End-Farbtemperatur des Lichtweckers in K (nur mit Weckzeit-Sensor; nicht verfügbar, wenn keines der Lichter Farbtemperatur unterstützt) |
 
 Die Entity-IDs hängen von der Systemsprache von Home Assistant ab; hier für Deutsch.
 
@@ -150,6 +154,7 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 * **Ausschalten** der Gruppe beendet einen laufenden Lichtwecker. Ob er läuft, zeigt das Attribut `wakeup_active` des Lichts; ein Lichtwecker, der vor einem Neustart lief, läuft danach weiter.
 * **Person zu Hause** (optional, `person`, `device_tracker`, `binary_sensor` oder `input_boolean`): Der Lichtwecker startet nur, wenn sie `home` bzw. `on` ist. Geprüft wird zum Startzeitpunkt.
 * **Änderungen der Weckzeit:** Eine neue Weckzeit plant den Lichtwecker neu. Hat ihr Zeitfenster schon begonnen, startet er sofort an der Stelle, die er bis jetzt erreicht hätte. Wird der Sensor nicht verfügbar (kein Wecker gestellt), entfällt ein geplanter Lichtwecker.
+* Der Schalter **„Lichtwecker“** pausiert den Lichtwecker, ohne seine Einstellungen zu ändern (z. B. im Urlaub): Ein laufender Lichtwecker endet, und solange er aus ist, startet keiner. Wird er während des Zeitfensters wieder eingeschaltet, startet der Lichtwecker sofort. Dauer, Helligkeit und Farbtemperatur lassen sich über ihre Number-Entitäten ohne Neuladen ändern; ein laufender Lichtwecker macht mit den neuen Werten weiter.
 * **Neustart ab Sprung um** (optional, 0–60 min): Der Wecker vom Handy springt beim Schlummern nach hinten und erst beim Abschalten auf den nächsten Tag. Hat der Lichtwecker schon begonnen, wird eine neue Weckzeit, die weniger als diesen Wert nach der vorherigen liegt, ignoriert; Schlummern startet ihn also nicht neu. Ohne diesen Wert (0) startet jede neue Weckzeit den Lichtwecker wieder mit den Startwerten.
 
 ## Zustand der Gruppe

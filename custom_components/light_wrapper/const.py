@@ -144,6 +144,10 @@ CONF_WAKEUP_BRIGHTNESS_START = "wakeup_brightness_start"
 CONF_WAKEUP_BRIGHTNESS_END = "wakeup_brightness_end"
 CONF_WAKEUP_COLOR_TEMP_START = "wakeup_color_temp_start"
 CONF_WAKEUP_COLOR_TEMP_END = "wakeup_color_temp_end"
+# Switch entity to pause the wake-up light. On by default; only a disabled
+# switch (False) is stored.
+CONF_WAKEUP_ENABLED = "wakeup_enabled"
+DEFAULT_WAKEUP_ENABLED = True
 WAKEUP_PERSON_DOMAINS = ["person", "device_tracker", "binary_sensor", "input_boolean"]
 # Value ranges and start values of the wake-up settings
 MIN_WAKEUP_RESTART_JUMP = 0

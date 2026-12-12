@@ -269,6 +269,21 @@
       },
       "illuminance_off": {
         "name": "Bewegung Ausschalten über"
+      },
+      "wakeup_duration": {
+        "name": "Lichtwecker Dauer"
+      },
+      "wakeup_brightness_start": {
+        "name": "Lichtwecker Start-Helligkeit"
+      },
+      "wakeup_brightness_end": {
+        "name": "Lichtwecker End-Helligkeit"
+      },
+      "wakeup_color_temp_start": {
+        "name": "Lichtwecker Start-Farbtemperatur"
+      },
+      "wakeup_color_temp_end": {
+        "name": "Lichtwecker End-Farbtemperatur"
       }
     },
     "switch": {
@@ -277,6 +292,9 @@
       },
       "motion_enabled": {
         "name": "Bewegungssteuerung"
+      },
+      "wakeup_enabled": {
+        "name": "Lichtwecker"
       }
     }
   },
