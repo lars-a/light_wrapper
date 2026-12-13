@@ -488,9 +488,10 @@ async def _setup_legacy(hass: HomeAssistant, data: dict[str, Any]):
         ).entity_id
         for key in (CONF_ILLUMINANCE_ON, LEGACY_ILLUMINANCE_OFF)
     }
-    for entry in (global_entry, groups_entry):
-        assert await hass.config_entries.async_setup(entry.entry_id)
+    # Setting up the integration loads both entries
+    assert await hass.config_entries.async_setup(global_entry.entry_id)
     await hass.async_block_till_done()
+    assert groups_entry.state is ConfigEntryState.LOADED
     return groups_entry, old_ids
 
 
