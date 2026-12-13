@@ -2,16 +2,16 @@
 
 The group turns on when one of its motion/presence sensors detects motion and
 it is dark enough, and off when none of them has detected motion for the
-off delay. An optional illuminance sensor decides whether it is dark enough:
+off delay. Two optional illuminance sensors decide whether it is dark
+enough; with both, both must be below their threshold:
 
-- In the room (default): it also measures the group's own light, so it is
-  only used to decide about turning on. Right after the group turned off, the
-  value measured before it turned on is used for a while.
-- Outside the room: the group also turns off during motion when it gets
-  brighter than a second threshold.
-
-While one of the room's covers is not open, the illuminance sensor is ignored
-(it counts as dark, and it does not turn the group off).
+- In the room: it also measures the group's own light, so it is only used to
+  decide about turning on. Right after the group turned off, the value
+  measured before it turned on is used for a while.
+- Outside: it has its own turn-on threshold, and the group also turns off
+  during motion when it gets brighter than a second threshold. It only counts
+  while all of the room's covers are open at least as far as set; otherwise
+  it is ignored (it counts as dark and does not turn the group off).
 
 Only groups the motion control turned on are turned off by it. A group the
 user turned on stays on. A group the user turned off while there is motion
@@ -26,7 +26,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.cover import CoverState
+from homeassistant.components.cover import ATTR_CURRENT_POSITION, CoverState
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -49,18 +49,21 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 
 from .const import (
     AUTO_OFF_WINDOW,
+    CONF_COVER_MIN_POSITION,
     CONF_COVERS,
-    CONF_ILLUMINANCE_IN_ROOM,
-    CONF_ILLUMINANCE_OFF,
     CONF_ILLUMINANCE_ON,
     CONF_ILLUMINANCE_SENSOR,
     CONF_MOTION_ENABLED,
     CONF_MOTION_OFF_DELAY,
     CONF_MOTION_SENSORS,
-    DEFAULT_ILLUMINANCE_IN_ROOM,
+    CONF_OUTDOOR_OFF,
+    CONF_OUTDOOR_ON,
+    CONF_OUTDOOR_SENSOR,
     DEFAULT_MOTION_ENABLED,
-    FALLBACK_ILLUMINANCE_OFF,
+    FALLBACK_COVER_MIN_POSITION,
     FALLBACK_ILLUMINANCE_ON,
+    FALLBACK_OUTDOOR_OFF,
+    FALLBACK_OUTDOOR_ON,
     FALLBACK_MOTION_OFF_DELAY,
     ILLUMINANCE_SETTLE_TIME,
 )
@@ -86,26 +89,30 @@ class MotionSettings:
 
     sensors: tuple[str, ...]
     off_delay: float
+    # Illuminance sensor in the room
     illuminance_sensor: str | None = None
-    in_room: bool = DEFAULT_ILLUMINANCE_IN_ROOM
     illuminance_on: float = FALLBACK_ILLUMINANCE_ON
-    illuminance_off: float = FALLBACK_ILLUMINANCE_OFF
+    # Illuminance sensor outside
+    outdoor_sensor: str | None = None
+    outdoor_on: float = FALLBACK_OUTDOOR_ON
+    outdoor_off: float = FALLBACK_OUTDOOR_OFF
     covers: tuple[str, ...] = ()
+    cover_min_position: float = FALLBACK_COVER_MIN_POSITION
 
     @property
     def entities(self) -> list[str]:
         """All entities the motion control listens to."""
-        sensor = [self.illuminance_sensor] if self.illuminance_sensor else []
-        return [*self.sensors, *sensor, *self.covers]
+        sensors = [s for s in (self.illuminance_sensor, self.outdoor_sensor) if s]
+        return [*self.sensors, *sensors, *self.covers]
 
     @property
-    def turns_off_when_bright(self) -> bool:
-        """Only a sensor outside the room turns the group off when it gets bright."""
-        return self.illuminance_sensor is not None and not self.in_room
+    def uses_covers(self) -> bool:
+        """Covers only matter for the outdoor sensor."""
+        return self.outdoor_sensor is not None and bool(self.covers)
 
     def structure(self) -> tuple[Any, ...]:
         """Everything that requires a reload when it changes (entities depend on it)."""
-        return (self.sensors, self.illuminance_sensor, self.in_room, self.covers)
+        return (self.sensors, self.illuminance_sensor, self.outdoor_sensor, self.covers)
 
 
 def motion_settings_from_options(options: Mapping[str, Any]) -> MotionSettings | None:
@@ -117,10 +124,14 @@ def motion_settings_from_options(options: Mapping[str, Any]) -> MotionSettings |
         sensors=sensors,
         off_delay=float(options.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY)),
         illuminance_sensor=options.get(CONF_ILLUMINANCE_SENSOR) or None,
-        in_room=bool(options.get(CONF_ILLUMINANCE_IN_ROOM, DEFAULT_ILLUMINANCE_IN_ROOM)),
         illuminance_on=float(options.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON)),
-        illuminance_off=float(options.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF)),
+        outdoor_sensor=options.get(CONF_OUTDOOR_SENSOR) or None,
+        outdoor_on=float(options.get(CONF_OUTDOOR_ON, FALLBACK_OUTDOOR_ON)),
+        outdoor_off=float(options.get(CONF_OUTDOOR_OFF, FALLBACK_OUTDOOR_OFF)),
         covers=tuple(options.get(CONF_COVERS) or ()),
+        cover_min_position=float(
+            options.get(CONF_COVER_MIN_POSITION, FALLBACK_COVER_MIN_POSITION)
+        ),
     )
 
 
@@ -176,12 +187,12 @@ class MotionController:
         self._was_on = self._light.is_on
         settings = self._settings
         _LOGGER.debug(
-            "%s: motion control started (sensors %s, illuminance sensor %s, in room %s, "
-            "covers %s, turned on by motion %s)",
+            "%s: motion control started (sensors %s, illuminance sensor in the room %s, "
+            "outside %s, covers %s, turned on by motion %s)",
             self._light.entity_id,
             settings.sensors,
             settings.illuminance_sensor,
-            settings.in_room,
+            settings.outdoor_sensor,
             settings.covers,
             self._auto_on,
         )
@@ -224,7 +235,9 @@ class MotionController:
             # Turned on again right after turning off: the sensor may still
             # show the light, so keep the value from before
             if not self._recently_off() or self._illuminance_before_on is None:
-                self._illuminance_before_on = self._illuminance()
+                self._illuminance_before_on = self._illuminance(
+                    self._settings.illuminance_sensor
+                )
             if not self._auto_on:
                 _LOGGER.debug(
                     "%s: turned on, but not by the motion control; it will not turn it off",
@@ -285,17 +298,26 @@ class MotionController:
             for entity_id in self._settings.sensors
         )
 
-    def _closed_covers(self) -> list[str]:
-        """Covers that are not open (unavailable or unknown ones are ignored)."""
-        return [
-            entity_id
-            for entity_id in self._settings.covers
-            if (state := self._hass.states.get(entity_id)) is not None
-            and state.state not in (CoverState.OPEN, STATE_UNAVAILABLE, STATE_UNKNOWN)
-        ]
+    def _covers_not_open_enough(self) -> list[str]:
+        """Covers open less than the minimum position (unavailable ones are ignored).
 
-    def _illuminance(self) -> float | None:
-        sensor = self._settings.illuminance_sensor
+        Covers without a position count as fully open while their state is
+        "open", otherwise as closed.
+        """
+        settings = self._settings
+        result: list[str] = []
+        for entity_id in settings.covers:
+            state = self._hass.states.get(entity_id)
+            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            position = state.attributes.get(ATTR_CURRENT_POSITION)
+            if position is None:
+                position = 100 if state.state == CoverState.OPEN else 0
+            if float(position) < settings.cover_min_position:
+                result.append(entity_id)
+        return result
+
+    def _illuminance(self, sensor: str | None) -> float | None:
         if sensor is None or (state := self._hass.states.get(sensor)) is None:
             return None
         try:
@@ -303,42 +325,58 @@ class MotionController:
         except ValueError:
             return None
 
+    def _outdoor_illuminance(self, *, log: bool) -> float | None:
+        """Value of the outdoor sensor; None while the covers are not open enough."""
+        settings = self._settings
+        if settings.outdoor_sensor is None:
+            return None
+        if closed := self._covers_not_open_enough():
+            if log:
+                _LOGGER.debug(
+                    "%s: covers %s open less than %s %%, ignoring the outdoor sensor",
+                    self._light.entity_id,
+                    closed,
+                    settings.cover_min_position,
+                )
+            return None
+        return self._illuminance(settings.outdoor_sensor)
+
     def _is_dark(self, *, log: bool) -> bool:
-        """Dark enough to turn on (always without a usable illuminance sensor)."""
+        """Dark enough to turn on: no usable sensor reports at least its threshold."""
         settings = self._settings
         entity_id = self._light.entity_id
-        if settings.illuminance_sensor is None:
-            return True
-        if closed := self._closed_covers():
+        if settings.illuminance_sensor is not None:
+            value = self._illuminance(settings.illuminance_sensor)
+            if self._recently_off() and self._illuminance_before_on is not None:
+                if log:
+                    _LOGGER.debug(
+                        "%s: turned off recently, using the illuminance in the room before "
+                        "it turned on (%s lx instead of %s lx)",
+                        entity_id,
+                        self._illuminance_before_on,
+                        value,
+                    )
+                value = self._illuminance_before_on
+            if value is not None and value >= settings.illuminance_on:
+                if log:
+                    _LOGGER.debug(
+                        "%s: motion, but too bright in the room (%s lx, threshold %s lx)",
+                        entity_id,
+                        value,
+                        settings.illuminance_on,
+                    )
+                return False
+        value = self._outdoor_illuminance(log=log)
+        if value is not None and value >= settings.outdoor_on:
             if log:
                 _LOGGER.debug(
-                    "%s: covers %s not open, ignoring the illuminance", entity_id, closed
-                )
-            return True
-        value = self._illuminance()
-        if settings.in_room and self._recently_off() and self._illuminance_before_on is not None:
-            if log:
-                _LOGGER.debug(
-                    "%s: turned off recently, using the illuminance before it turned on "
-                    "(%s lx instead of %s lx)",
+                    "%s: motion, but too bright outside (%s lx, threshold %s lx)",
                     entity_id,
-                    self._illuminance_before_on,
                     value,
+                    settings.outdoor_on,
                 )
-            value = self._illuminance_before_on
-        if value is None:
-            if log:
-                _LOGGER.debug("%s: illuminance unknown, counts as dark", entity_id)
-            return True
-        dark = value < settings.illuminance_on
-        if log and not dark:
-            _LOGGER.debug(
-                "%s: motion, but too bright (%s lx, threshold %s lx)",
-                entity_id,
-                value,
-                settings.illuminance_on,
-            )
-        return dark
+            return False
+        return True
 
     def _recently_off(self) -> bool:
         """The group turned off less than ILLUMINANCE_SETTLE_TIME ago."""
@@ -348,12 +386,9 @@ class MotionController:
         )
 
     def _is_bright(self) -> bool:
-        """Bright enough to turn off during motion (only a sensor outside the room)."""
-        settings = self._settings
-        if not settings.turns_off_when_bright or self._closed_covers():
-            return False
-        value = self._illuminance()
-        return value is not None and value > settings.illuminance_off
+        """Bright enough outside to turn off during motion."""
+        value = self._outdoor_illuminance(log=False)
+        return value is not None and value > self._settings.outdoor_off
 
     # ----------------------------------------------------------------- timer and commands
 

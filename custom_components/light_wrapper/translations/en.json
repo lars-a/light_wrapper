@@ -89,24 +89,28 @@
             },
             "motion": {
               "name": "Motion control",
-              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
               "data": {
                 "motion_sensors": "Motion / presence sensors",
                 "motion_off_delay": "Off delay",
-                "illuminance_sensor": "Illuminance sensor",
-                "illuminance_in_room": "Illuminance sensor is in the room",
-                "illuminance_on": "Turn on below",
-                "illuminance_off": "Turn off above",
-                "covers": "Covers"
+                "illuminance_sensor": "Illuminance sensor in the room",
+                "illuminance_on": "Turn on below (room)",
+                "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
+                "outdoor_illuminance_on": "Turn on below (outdoor)",
+                "outdoor_illuminance_off": "Turn off above (outdoor)",
+                "covers": "Covers",
+                "cover_min_position": "Covers open at least"
               },
               "data_description": {
                 "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
                 "motion_off_delay": "Turns off this long after the last motion.",
-                "illuminance_sensor": "Optional. Without an illuminance sensor, every motion turns the group on.",
-                "illuminance_in_room": "On: the sensor also measures the group's own light; the illuminance only decides about turning on. Off (e.g. an outdoor sensor): during motion, the group also turns off when it gets brighter than \"Turn off above\".",
-                "illuminance_on": "Motion only turns the group on when the illuminance sensor reports less.",
-                "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
-                "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
+                "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
+                "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
+                "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
+                "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
+                "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
+                "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
+                "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
               }
             },
             "wakeup": {
@@ -184,24 +188,28 @@
             },
             "motion": {
               "name": "Motion control",
-              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
               "data": {
                 "motion_sensors": "Motion / presence sensors",
                 "motion_off_delay": "Off delay",
-                "illuminance_sensor": "Illuminance sensor",
-                "illuminance_in_room": "Illuminance sensor is in the room",
-                "illuminance_on": "Turn on below",
-                "illuminance_off": "Turn off above",
-                "covers": "Covers"
+                "illuminance_sensor": "Illuminance sensor in the room",
+                "illuminance_on": "Turn on below (room)",
+                "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
+                "outdoor_illuminance_on": "Turn on below (outdoor)",
+                "outdoor_illuminance_off": "Turn off above (outdoor)",
+                "covers": "Covers",
+                "cover_min_position": "Covers open at least"
               },
               "data_description": {
                 "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
                 "motion_off_delay": "Turns off this long after the last motion.",
-                "illuminance_sensor": "Optional. Without an illuminance sensor, every motion turns the group on.",
-                "illuminance_in_room": "On: the sensor also measures the group's own light; the illuminance only decides about turning on. Off (e.g. an outdoor sensor): during motion, the group also turns off when it gets brighter than \"Turn off above\".",
-                "illuminance_on": "Motion only turns the group on when the illuminance sensor reports less.",
-                "illuminance_off": "Only when the illuminance sensor is not in the room: if it reports more, the group turns off. Must be greater than \"Turn on below\".",
-                "covers": "Optional. While one of them is not open, the illuminance sensor is ignored (it counts as dark)."
+                "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
+                "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
+                "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
+                "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
+                "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
+                "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
+                "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
               }
             },
             "wakeup": {
@@ -233,9 +241,10 @@
       },
       "error": {
         "no_entities": "Please select at least one light.",
-        "motion_sensor_required": "The illuminance sensor and covers need at least one motion sensor.",
-        "illuminance_thresholds": "\"Turn off above\" must be greater than \"Turn on below\".",
-        "wakeup_sensor_required": "A person requires an alarm sensor."
+        "motion_sensor_required": "The illuminance sensors and covers need at least one motion sensor.",
+        "illuminance_thresholds": "\"Turn off above (outdoor)\" must be greater than \"Turn on below (outdoor)\".",
+        "wakeup_sensor_required": "A person requires an alarm sensor.",
+        "covers_need_outdoor_sensor": "Covers only affect the outdoor sensor. Please select an outdoor illuminance sensor."
       },
       "abort": {
         "reconfigure_successful": "The light group has been saved."
@@ -270,10 +279,7 @@
         "name": "Motion off delay"
       },
       "illuminance_on": {
-        "name": "Motion turn on below"
-      },
-      "illuminance_off": {
-        "name": "Motion turn off above"
+        "name": "Motion turn on below room"
       },
       "wakeup_duration": {
         "name": "Wake-up duration"
@@ -289,6 +295,15 @@
       },
       "wakeup_color_temp_end": {
         "name": "Wake-up end color temperature"
+      },
+      "outdoor_illuminance_on": {
+        "name": "Motion turn on below outdoor"
+      },
+      "outdoor_illuminance_off": {
+        "name": "Motion turn off above outdoor"
+      },
+      "cover_min_position": {
+        "name": "Covers open at least"
       }
     },
     "switch": {

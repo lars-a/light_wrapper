@@ -36,7 +36,12 @@ from .const import (
     CONF_AREA,
     CONF_ENTRY_TYPE,
     CONF_HIDE_MEMBERS,
+    CONF_ILLUMINANCE_ON,
+    CONF_ILLUMINANCE_SENSOR,
     CONF_ON_WHEN_ALL_ON,
+    CONF_OUTDOOR_OFF,
+    CONF_OUTDOOR_ON,
+    CONF_OUTDOOR_SENSOR,
     DEFAULT_APPLY_WHEN_ON,
     DEFAULT_ON_WHEN_ALL_ON,
     DEFAULT_KEYS,
@@ -44,6 +49,8 @@ from .const import (
     ENTRY_TYPE_GLOBAL,
     IMPORT_OPTIONS,
     IMPORT_TITLE,
+    LEGACY_ILLUMINANCE_IN_ROOM,
+    LEGACY_ILLUMINANCE_OFF,
     MAX_TRANSITION,
     MIN_TRANSITION,
     SUBENTRY_TYPE_GROUP,
@@ -318,6 +325,48 @@ def _async_create_group_devices(hass: HomeAssistant, entry: ConfigEntry) -> None
         _LOGGER.debug("Created the device of group %s in area %s", subentry.title, area_id)
 
 
+@callback
+def _async_migrate_illuminance(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Convert the single illuminance sensor of 0.17.0 to the indoor/outdoor sensors.
+
+    A sensor marked as "not in the room" becomes the outdoor sensor, with its
+    thresholds and number entities (their entity IDs stay). The "in room"
+    setting is dropped; a sensor in the room stays the indoor sensor.
+    """
+    registry = er.async_get(hass)
+    for subentry_id, subentry in group_subentries(entry).items():
+        data = dict(subentry.data)
+        if LEGACY_ILLUMINANCE_IN_ROOM not in data and LEGACY_ILLUMINANCE_OFF not in data:
+            continue
+        in_room = data.pop(LEGACY_ILLUMINANCE_IN_ROOM, True)
+        off = data.pop(LEGACY_ILLUMINANCE_OFF, None)
+        if not in_room and data.get(CONF_ILLUMINANCE_SENSOR):
+            data[CONF_OUTDOOR_SENSOR] = data.pop(CONF_ILLUMINANCE_SENSOR)
+            if (on := data.pop(CONF_ILLUMINANCE_ON, None)) is not None:
+                data[CONF_OUTDOOR_ON] = on
+            if off is not None:
+                data[CONF_OUTDOOR_OFF] = off
+            for old_key, new_key in (
+                (CONF_ILLUMINANCE_ON, CONF_OUTDOOR_ON),
+                (LEGACY_ILLUMINANCE_OFF, CONF_OUTDOOR_OFF),
+            ):
+                if entity_id := registry.async_get_entity_id(
+                    Platform.NUMBER, DOMAIN, f"{subentry_id}_{old_key}"
+                ):
+                    registry.async_update_entity(
+                        entity_id, new_unique_id=f"{subentry_id}_{new_key}"
+                    )
+                    _LOGGER.debug("Migrated %s to the outdoor sensor", entity_id)
+        else:
+            # Its number entity is not created anymore
+            if entity_id := registry.async_get_entity_id(
+                Platform.NUMBER, DOMAIN, f"{subentry_id}_{LEGACY_ILLUMINANCE_OFF}"
+            ):
+                registry.async_remove(entity_id)
+        _LOGGER.debug("Migrated the illuminance settings of group %s", subentry.title)
+        hass.config_entries.async_update_subentry(entry, subentry, data=data)
+
+
 def _structure(entry: ConfigEntry) -> Hashable:
     """Everything that requires a reload when it changes.
 
@@ -371,6 +420,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry) -> bool:
     """Set up the config entry."""
+    if not is_global(entry):
+        # Before the update listener is registered, so it does not reload
+        _async_migrate_illuminance(hass, entry)
     entry.runtime_data = LightWrapperRuntime(
         global_settings=LightWrapperData(entities=[], defaults=defaults_from_options(entry.options)),
         groups={

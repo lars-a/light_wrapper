@@ -73,31 +73,28 @@ CONF_LIGHTS_SECTION = "lights"
 CONF_DEFAULTS_SECTION = "defaults"
 CONF_MOTION_SENSORS = "motion_sensors"
 CONF_MOTION_OFF_DELAY = "motion_off_delay"
+# Illuminance sensor in the room: it also measures the group's own light, so
+# it only decides about turning on
 CONF_ILLUMINANCE_SENSOR = "illuminance_sensor"
-# The illuminance sensor is in the room, so it also measures the group's own
-# light. On by default; only a disabled setting (False) is stored. Only a
-# sensor outside the room may turn the group off when it gets bright.
-CONF_ILLUMINANCE_IN_ROOM = "illuminance_in_room"
-DEFAULT_ILLUMINANCE_IN_ROOM = True
 CONF_ILLUMINANCE_ON = "illuminance_on"
-CONF_ILLUMINANCE_OFF = "illuminance_off"
-# Covers of the room: while one of them is not open, the illuminance sensor
-# is ignored (it counts as dark)
+# Illuminance sensor outside: decides about turning on and also turns the
+# group off when it gets bright. Only used while the covers are open enough.
+CONF_OUTDOOR_SENSOR = "outdoor_illuminance_sensor"
+CONF_OUTDOOR_ON = "outdoor_illuminance_on"
+CONF_OUTDOOR_OFF = "outdoor_illuminance_off"
+# Covers of the room and how far (%) all of them must be open for the
+# outdoor sensor to count
 CONF_COVERS = "covers"
+CONF_COVER_MIN_POSITION = "cover_min_position"
+# Up to 0.17.0 there was one sensor with an "in room" setting; a sensor
+# outside the room (False) had an off threshold. Migrated on setup.
+LEGACY_ILLUMINANCE_IN_ROOM = "illuminance_in_room"
+LEGACY_ILLUMINANCE_OFF = "illuminance_off"
 # Switch entity to pause the motion control. On by default; only a disabled
 # switch (False) is stored.
 CONF_MOTION_ENABLED = "motion_enabled"
 DEFAULT_MOTION_ENABLED = True
 MOTION_DEVICE_CLASSES = ["motion", "occupancy", "presence"]
-MOTION_KEYS = (
-    CONF_MOTION_SENSORS,
-    CONF_MOTION_OFF_DELAY,
-    CONF_ILLUMINANCE_SENSOR,
-    CONF_ILLUMINANCE_IN_ROOM,
-    CONF_ILLUMINANCE_ON,
-    CONF_ILLUMINANCE_OFF,
-    CONF_COVERS,
-)
 # Value ranges and start values of the motion settings
 MIN_MOTION_OFF_DELAY = 0
 MAX_MOTION_OFF_DELAY = 7200
@@ -105,7 +102,11 @@ FALLBACK_MOTION_OFF_DELAY = 120
 MIN_ILLUMINANCE = 0
 MAX_ILLUMINANCE = 100000
 FALLBACK_ILLUMINANCE_ON = 30
-FALLBACK_ILLUMINANCE_OFF = 300
+FALLBACK_OUTDOOR_ON = 500
+FALLBACK_OUTDOOR_OFF = 1500
+MIN_COVER_POSITION = 0
+MAX_COVER_POSITION = 100
+FALLBACK_COVER_MIN_POSITION = 50
 # A sensor in the room still shows the group's own light for a while after
 # the group turned off. During this time (seconds) the value measured before
 # the group turned on is used instead.

@@ -89,24 +89,28 @@
             },
             "motion": {
               "name": "Bewegungssteuerung",
-              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
+              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Mit beiden Lichtsensoren muss es bei beiden dunkel genug sein. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
               "data": {
                 "motion_sensors": "Bewegungsmelder / Präsenzsensoren",
                 "motion_off_delay": "Nachlaufzeit",
-                "illuminance_sensor": "Lichtsensor",
-                "illuminance_in_room": "Lichtsensor ist im Raum",
-                "illuminance_on": "Einschalten unter",
-                "illuminance_off": "Ausschalten über",
-                "covers": "Rollos"
+                "illuminance_sensor": "Lichtsensor im Raum",
+                "illuminance_on": "Einschalten unter (im Raum)",
+                "outdoor_illuminance_sensor": "Lichtsensor außen",
+                "outdoor_illuminance_on": "Einschalten unter (außen)",
+                "outdoor_illuminance_off": "Ausschalten über (außen)",
+                "covers": "Rollos",
+                "cover_min_position": "Rollos mindestens offen"
               },
               "data_description": {
                 "motion_sensors": "Leer: keine Bewegungssteuerung. Bewegung gilt, solange einer der Sensoren Bewegung meldet.",
                 "motion_off_delay": "So lange nach der letzten Bewegung wird ausgeschaltet.",
-                "illuminance_sensor": "Optional. Ohne Lichtsensor wird bei jeder Bewegung eingeschaltet.",
-                "illuminance_in_room": "An: Der Sensor misst das eigene Licht mit, die Helligkeit entscheidet nur über das Einschalten. Aus (z. B. Außensensor): Die Gruppe wird bei Bewegung auch ausgeschaltet, wenn es heller als „Ausschalten über“ wird.",
-                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Lichtsensor weniger meldet.",
-                "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
-                "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
+                "illuminance_sensor": "Optional. Misst das eigene Licht mit und entscheidet deshalb nur über das Einschalten.",
+                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Sensor im Raum weniger meldet.",
+                "outdoor_illuminance_sensor": "Optional. Entscheidet über das Einschalten und schaltet bei Bewegung auch aus, wenn es hell wird. Zählt nur, solange die Rollos weit genug offen sind.",
+                "outdoor_illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Außensensor weniger meldet.",
+                "outdoor_illuminance_off": "Meldet der Außensensor mehr, wird ausgeschaltet. Muss größer als „Einschalten unter (außen)“ sein.",
+                "covers": "Optional, nur mit Außensensor. Ist eines davon weniger weit offen als eingestellt, wird der Außensensor ignoriert (es gilt als dunkel).",
+                "cover_min_position": "So weit müssen alle Rollos mindestens geöffnet sein, damit der Außensensor zählt. 0 %: Rollos spielen keine Rolle."
               }
             },
             "wakeup": {
@@ -184,24 +188,28 @@
             },
             "motion": {
               "name": "Bewegungssteuerung",
-              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
+              "description": "Optional. Schaltet die Gruppe bei Bewegung ein (mit den Standardwerten), wenn es dunkel genug ist, und nach der Nachlaufzeit ohne Bewegung wieder aus. Mit beiden Lichtsensoren muss es bei beiden dunkel genug sein. Was du selbst eingeschaltet hast, bleibt an; was du bei Bewegung ausgeschaltet hast, bleibt aus, bis keine Bewegung mehr erkannt wird.",
               "data": {
                 "motion_sensors": "Bewegungsmelder / Präsenzsensoren",
                 "motion_off_delay": "Nachlaufzeit",
-                "illuminance_sensor": "Lichtsensor",
-                "illuminance_in_room": "Lichtsensor ist im Raum",
-                "illuminance_on": "Einschalten unter",
-                "illuminance_off": "Ausschalten über",
-                "covers": "Rollos"
+                "illuminance_sensor": "Lichtsensor im Raum",
+                "illuminance_on": "Einschalten unter (im Raum)",
+                "outdoor_illuminance_sensor": "Lichtsensor außen",
+                "outdoor_illuminance_on": "Einschalten unter (außen)",
+                "outdoor_illuminance_off": "Ausschalten über (außen)",
+                "covers": "Rollos",
+                "cover_min_position": "Rollos mindestens offen"
               },
               "data_description": {
                 "motion_sensors": "Leer: keine Bewegungssteuerung. Bewegung gilt, solange einer der Sensoren Bewegung meldet.",
                 "motion_off_delay": "So lange nach der letzten Bewegung wird ausgeschaltet.",
-                "illuminance_sensor": "Optional. Ohne Lichtsensor wird bei jeder Bewegung eingeschaltet.",
-                "illuminance_in_room": "An: Der Sensor misst das eigene Licht mit, die Helligkeit entscheidet nur über das Einschalten. Aus (z. B. Außensensor): Die Gruppe wird bei Bewegung auch ausgeschaltet, wenn es heller als „Ausschalten über“ wird.",
-                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Lichtsensor weniger meldet.",
-                "illuminance_off": "Nur wenn der Lichtsensor nicht im Raum ist: Meldet er mehr, wird ausgeschaltet. Muss größer als „Einschalten unter“ sein.",
-                "covers": "Optional. Solange eines davon nicht offen ist, wird der Lichtsensor ignoriert (es gilt als dunkel)."
+                "illuminance_sensor": "Optional. Misst das eigene Licht mit und entscheidet deshalb nur über das Einschalten.",
+                "illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Sensor im Raum weniger meldet.",
+                "outdoor_illuminance_sensor": "Optional. Entscheidet über das Einschalten und schaltet bei Bewegung auch aus, wenn es hell wird. Zählt nur, solange die Rollos weit genug offen sind.",
+                "outdoor_illuminance_on": "Bei Bewegung wird nur eingeschaltet, wenn der Außensensor weniger meldet.",
+                "outdoor_illuminance_off": "Meldet der Außensensor mehr, wird ausgeschaltet. Muss größer als „Einschalten unter (außen)“ sein.",
+                "covers": "Optional, nur mit Außensensor. Ist eines davon weniger weit offen als eingestellt, wird der Außensensor ignoriert (es gilt als dunkel).",
+                "cover_min_position": "So weit müssen alle Rollos mindestens geöffnet sein, damit der Außensensor zählt. 0 %: Rollos spielen keine Rolle."
               }
             },
             "wakeup": {
@@ -233,9 +241,10 @@
       },
       "error": {
         "no_entities": "Bitte mindestens ein Licht auswählen.",
-        "motion_sensor_required": "Für Lichtsensor und Rollos ist mindestens ein Bewegungsmelder nötig.",
-        "illuminance_thresholds": "„Ausschalten über“ muss größer als „Einschalten unter“ sein.",
-        "wakeup_sensor_required": "Für eine Person ist ein Weckzeit-Sensor nötig."
+        "motion_sensor_required": "Für Lichtsensoren und Rollos ist mindestens ein Bewegungsmelder nötig.",
+        "illuminance_thresholds": "„Ausschalten über (außen)“ muss größer als „Einschalten unter (außen)“ sein.",
+        "wakeup_sensor_required": "Für eine Person ist ein Weckzeit-Sensor nötig.",
+        "covers_need_outdoor_sensor": "Rollos wirken nur auf den Außensensor. Bitte einen Lichtsensor außen auswählen."
       },
       "abort": {
         "reconfigure_successful": "Die Lichtgruppe wurde gespeichert."
@@ -270,10 +279,7 @@
         "name": "Bewegung Nachlaufzeit"
       },
       "illuminance_on": {
-        "name": "Bewegung Einschalten unter"
-      },
-      "illuminance_off": {
-        "name": "Bewegung Ausschalten über"
+        "name": "Bewegung Einschalten unter im Raum"
       },
       "wakeup_duration": {
         "name": "Lichtwecker Dauer"
@@ -289,6 +295,15 @@
       },
       "wakeup_color_temp_end": {
         "name": "Lichtwecker End-Farbtemperatur"
+      },
+      "outdoor_illuminance_on": {
+        "name": "Bewegung Einschalten unter außen"
+      },
+      "outdoor_illuminance_off": {
+        "name": "Bewegung Ausschalten über außen"
+      },
+      "cover_min_position": {
+        "name": "Rollos mindestens offen"
       }
     },
     "switch": {

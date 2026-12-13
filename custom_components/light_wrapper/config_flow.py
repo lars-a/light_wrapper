@@ -33,8 +33,7 @@ from .const import (
     CONF_AREA,
     CONF_COVERS,
     CONF_DEFAULTS_SECTION,
-    CONF_ILLUMINANCE_IN_ROOM,
-    CONF_ILLUMINANCE_OFF,
+    CONF_COVER_MIN_POSITION,
     CONF_ILLUMINANCE_ON,
     CONF_ILLUMINANCE_SENSOR,
     CONF_LIGHTS_SECTION,
@@ -42,9 +41,15 @@ from .const import (
     CONF_MOTION_OFF_DELAY,
     CONF_MOTION_SECTION,
     CONF_MOTION_SENSORS,
-    DEFAULT_ILLUMINANCE_IN_ROOM,
-    FALLBACK_ILLUMINANCE_OFF,
+    CONF_OUTDOOR_OFF,
+    CONF_OUTDOOR_ON,
+    CONF_OUTDOOR_SENSOR,
+    FALLBACK_COVER_MIN_POSITION,
     FALLBACK_ILLUMINANCE_ON,
+    FALLBACK_OUTDOOR_OFF,
+    FALLBACK_OUTDOOR_ON,
+    MAX_COVER_POSITION,
+    MIN_COVER_POSITION,
     FALLBACK_MOTION_OFF_DELAY,
     MAX_ILLUMINANCE,
     MAX_MOTION_OFF_DELAY,
@@ -148,6 +153,9 @@ def _motion_schema() -> vol.Schema:
             mode=selector.NumberSelectorMode.BOX,
         )
     )
+    illuminance_sensor = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", device_class="illuminance")
+    )
     return vol.Schema(
         {
             vol.Optional(CONF_MOTION_SENSORS): selector.EntitySelector(
@@ -164,14 +172,22 @@ def _motion_schema() -> vol.Schema:
                     mode=selector.NumberSelectorMode.BOX,
                 )
             ),
-            vol.Optional(CONF_ILLUMINANCE_SENSOR): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class="illuminance")
-            ),
-            vol.Optional(CONF_ILLUMINANCE_IN_ROOM): selector.BooleanSelector(),
+            vol.Optional(CONF_ILLUMINANCE_SENSOR): illuminance_sensor,
             vol.Optional(CONF_ILLUMINANCE_ON): illuminance,
-            vol.Optional(CONF_ILLUMINANCE_OFF): illuminance,
+            vol.Optional(CONF_OUTDOOR_SENSOR): illuminance_sensor,
+            vol.Optional(CONF_OUTDOOR_ON): illuminance,
+            vol.Optional(CONF_OUTDOOR_OFF): illuminance,
             vol.Optional(CONF_COVERS): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="cover", multiple=True)
+            ),
+            vol.Optional(CONF_COVER_MIN_POSITION): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_COVER_POSITION,
+                    max=MAX_COVER_POSITION,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
             ),
         }
     )
@@ -372,15 +388,17 @@ def _group_form_values(
     values.update({
         CONF_MOTION_SENSORS: list(options.get(CONF_MOTION_SENSORS, [])),
         CONF_MOTION_OFF_DELAY: options.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY),
-        CONF_ILLUMINANCE_IN_ROOM: options.get(
-            CONF_ILLUMINANCE_IN_ROOM, DEFAULT_ILLUMINANCE_IN_ROOM
-        ),
         CONF_ILLUMINANCE_ON: options.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON),
-        CONF_ILLUMINANCE_OFF: options.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF),
+        CONF_OUTDOOR_ON: options.get(CONF_OUTDOOR_ON, FALLBACK_OUTDOOR_ON),
+        CONF_OUTDOOR_OFF: options.get(CONF_OUTDOOR_OFF, FALLBACK_OUTDOOR_OFF),
         CONF_COVERS: list(options.get(CONF_COVERS, [])),
+        CONF_COVER_MIN_POSITION: options.get(
+            CONF_COVER_MIN_POSITION, FALLBACK_COVER_MIN_POSITION
+        ),
     })
-    if options.get(CONF_ILLUMINANCE_SENSOR):
-        values[CONF_ILLUMINANCE_SENSOR] = options[CONF_ILLUMINANCE_SENSOR]
+    for key in (CONF_ILLUMINANCE_SENSOR, CONF_OUTDOOR_SENSOR):
+        if options.get(key):
+            values[key] = options[key]
     values.update({
         CONF_WAKEUP_RESTART_JUMP: options.get(CONF_WAKEUP_RESTART_JUMP, 0),
         CONF_WAKEUP_DURATION: options.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION),
@@ -448,33 +466,40 @@ def _motion_options(motion: Mapping[str, Any]) -> tuple[dict[str, Any], str | No
     """Convert the motion fields (flat form values) to settings; returns (settings, error).
 
     Without motion sensors nothing is stored. The off delay is stored with the
-    sensors, the on threshold with the illuminance sensor; the off threshold
-    and "in room" (False) only for a sensor outside the room.
+    sensors, each threshold with its sensor, the covers and their minimum
+    position only with the outdoor sensor.
     """
     sensors = list(motion.get(CONF_MOTION_SENSORS) or [])
-    illuminance_sensor = motion.get(CONF_ILLUMINANCE_SENSOR) or None
+    indoor = motion.get(CONF_ILLUMINANCE_SENSOR) or None
+    outdoor = motion.get(CONF_OUTDOOR_SENSOR) or None
     covers = list(motion.get(CONF_COVERS) or [])
     if not sensors:
-        if illuminance_sensor or covers:
+        if indoor or outdoor or covers:
             return {}, "motion_sensor_required"
         return {}, None
+    if covers and not outdoor:
+        return {}, "covers_need_outdoor_sensor"
 
     options: dict[str, Any] = {
         CONF_MOTION_SENSORS: sensors,
         CONF_MOTION_OFF_DELAY: int(motion.get(CONF_MOTION_OFF_DELAY, FALLBACK_MOTION_OFF_DELAY)),
     }
+    if indoor:
+        options[CONF_ILLUMINANCE_SENSOR] = indoor
+        options[CONF_ILLUMINANCE_ON] = int(motion.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON))
+    if outdoor:
+        on = int(motion.get(CONF_OUTDOOR_ON, FALLBACK_OUTDOOR_ON))
+        off = int(motion.get(CONF_OUTDOOR_OFF, FALLBACK_OUTDOOR_OFF))
+        if off <= on:
+            return {}, "illuminance_thresholds"
+        options[CONF_OUTDOOR_SENSOR] = outdoor
+        options[CONF_OUTDOOR_ON] = on
+        options[CONF_OUTDOOR_OFF] = off
     if covers:
         options[CONF_COVERS] = covers
-    if illuminance_sensor:
-        options[CONF_ILLUMINANCE_SENSOR] = illuminance_sensor
-        on = int(motion.get(CONF_ILLUMINANCE_ON, FALLBACK_ILLUMINANCE_ON))
-        options[CONF_ILLUMINANCE_ON] = on
-        if not motion.get(CONF_ILLUMINANCE_IN_ROOM, DEFAULT_ILLUMINANCE_IN_ROOM):
-            off = int(motion.get(CONF_ILLUMINANCE_OFF, FALLBACK_ILLUMINANCE_OFF))
-            if off <= on:
-                return {}, "illuminance_thresholds"
-            options[CONF_ILLUMINANCE_IN_ROOM] = False
-            options[CONF_ILLUMINANCE_OFF] = off
+        options[CONF_COVER_MIN_POSITION] = int(
+            motion.get(CONF_COVER_MIN_POSITION, FALLBACK_COVER_MIN_POSITION)
+        )
     return options, None
 
 

@@ -10,7 +10,7 @@ from homeassistant import config_entries
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     CONF_ENTITIES,
@@ -22,21 +22,34 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import async_fire_time_changed, mock_restore_cache
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    mock_restore_cache,
+)
 
 from custom_components.light_wrapper import motion as motion_module
 from custom_components.light_wrapper.const import (
+    CONF_COVER_MIN_POSITION,
     CONF_COVERS,
     CONF_DEFAULT_BRIGHTNESS,
-    CONF_ILLUMINANCE_IN_ROOM,
-    CONF_ILLUMINANCE_OFF,
+    CONF_ENTRY_TYPE,
     CONF_ILLUMINANCE_ON,
     CONF_ILLUMINANCE_SENSOR,
     CONF_MOTION_ENABLED,
     CONF_MOTION_OFF_DELAY,
     CONF_MOTION_SECTION,
     CONF_MOTION_SENSORS,
+    CONF_OUTDOOR_OFF,
+    CONF_OUTDOOR_ON,
+    CONF_OUTDOOR_SENSOR,
+    DOMAIN,
+    ENTRY_TYPE_GLOBAL,
+    ENTRY_TYPE_GROUPS,
+    LEGACY_ILLUMINANCE_IN_ROOM,
+    LEGACY_ILLUMINANCE_OFF,
     SUBENTRY_TYPE_GROUP,
 )
 from custom_components.light_wrapper.motion import ATTR_TURNED_ON_BY_MOTION
@@ -59,6 +72,7 @@ LIGHT = "light.decke"
 MOTION = "binary_sensor.bewegung"
 PRESENCE = "binary_sensor.praesenz"
 LUX = "sensor.helligkeit"
+OUTDOOR = "sensor.helligkeit_aussen"
 COVER = "cover.rollo"
 
 
@@ -214,8 +228,14 @@ async def test_restores_turned_on_by_motion(hass: HomeAssistant, member_calls) -
 
 # --------------------------------------------------------------------------- illuminance
 
+OUTDOOR_SETTINGS = {
+    CONF_OUTDOOR_SENSOR: OUTDOOR,
+    CONF_OUTDOOR_ON: 500,
+    CONF_OUTDOOR_OFF: 1500,
+}
 
-async def test_too_bright_does_not_turn_on(hass: HomeAssistant, member_calls) -> None:
+
+async def test_too_bright_in_room_does_not_turn_on(hass: HomeAssistant, member_calls) -> None:
     hass.states.async_set(LUX, "80")
     await _setup(hass, **{CONF_ILLUMINANCE_SENSOR: LUX, CONF_ILLUMINANCE_ON: 30})
 
@@ -229,7 +249,10 @@ async def test_too_bright_does_not_turn_on(hass: HomeAssistant, member_calls) ->
 
 async def test_unknown_illuminance_counts_as_dark(hass: HomeAssistant, member_calls) -> None:
     hass.states.async_set(LUX, "unavailable")
-    await _setup(hass, **{CONF_ILLUMINANCE_SENSOR: LUX, CONF_ILLUMINANCE_ON: 30})
+    hass.states.async_set(OUTDOOR, "unknown")
+    await _setup(
+        hass, **{CONF_ILLUMINANCE_SENSOR: LUX, CONF_ILLUMINANCE_ON: 30, **OUTDOOR_SETTINGS}
+    )
 
     await _set(hass, MOTION, STATE_ON)
     assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
@@ -276,88 +299,245 @@ async def test_sensor_in_room_uses_value_before_on(hass: HomeAssistant, member_c
     assert _services(member_calls) == []
 
 
-async def test_sensor_outside_turns_off_when_bright(hass: HomeAssistant, member_calls) -> None:
-    hass.states.async_set(LUX, "10")
-    await _setup(
-        hass,
-        **{
-            CONF_ILLUMINANCE_SENSOR: LUX,
-            CONF_ILLUMINANCE_IN_ROOM: False,
-            CONF_ILLUMINANCE_ON: 30,
-            CONF_ILLUMINANCE_OFF: 300,
-        },
-    )
+async def test_outdoor_sensor_turns_on_and_off(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(OUTDOOR, "600")
+    await _setup(hass, **OUTDOOR_SETTINGS)
 
     await _set(hass, MOTION, STATE_ON)
+    assert _services(member_calls) == []  # too bright outside
+
+    await _set(hass, OUTDOOR, "100")
+    assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
     await _set_light(hass, "on")
     member_calls.reset_mock()
 
-    await _set(hass, LUX, "200")  # between the thresholds
+    await _set(hass, OUTDOOR, "1000")  # between the thresholds
     assert _services(member_calls) == []
 
-    await _set(hass, LUX, "400")
+    await _set(hass, OUTDOOR, "2000")
     assert _services(member_calls) == [(SERVICE_TURN_OFF, {})]
     await _set_light(hass, "off")
     member_calls.reset_mock()
 
     # Turned off by the motion control: turns on again when it gets dark
-    await _set(hass, LUX, "20")
+    await _set(hass, OUTDOOR, "100")
     assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
 
 
-async def test_sensor_outside_does_not_turn_off_manual_light(
+async def test_both_sensors_must_be_dark(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(LUX, "10")
+    hass.states.async_set(OUTDOOR, "800")
+    await _setup(
+        hass, **{CONF_ILLUMINANCE_SENSOR: LUX, CONF_ILLUMINANCE_ON: 30, **OUTDOOR_SETTINGS}
+    )
+
+    await _set(hass, MOTION, STATE_ON)
+    assert _services(member_calls) == []  # dark inside, bright outside
+
+    await _set(hass, LUX, "50")
+    await _set(hass, OUTDOOR, "100")
+    assert _services(member_calls) == []  # dark outside, bright inside
+
+    await _set(hass, LUX, "10")
+    assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
+
+
+async def test_outdoor_sensor_does_not_turn_off_manual_light(
     hass: HomeAssistant, member_calls
 ) -> None:
-    hass.states.async_set(LUX, "10")
-    await _setup(
-        hass,
-        **{
-            CONF_ILLUMINANCE_SENSOR: LUX,
-            CONF_ILLUMINANCE_IN_ROOM: False,
-            CONF_ILLUMINANCE_OFF: 300,
-        },
-    )
+    hass.states.async_set(OUTDOOR, "100")
+    await _setup(hass, **OUTDOOR_SETTINGS)
     await _set_light(hass, "on")
     await _set(hass, MOTION, STATE_ON)
-    await _set(hass, LUX, "400")
+    await _set(hass, OUTDOOR, "2000")
     assert _services(member_calls) == []
 
 
-async def test_closed_cover_ignores_illuminance(hass: HomeAssistant, member_calls) -> None:
-    hass.states.async_set(LUX, "500")
-    hass.states.async_set(COVER, "closed")
+async def test_covers_below_min_position_ignore_outdoor_sensor(
+    hass: HomeAssistant, member_calls
+) -> None:
+    hass.states.async_set(OUTDOOR, "2000")
+    hass.states.async_set(COVER, "open", {"current_position": 30})
     await _setup(
-        hass,
-        **{
-            CONF_ILLUMINANCE_SENSOR: LUX,
-            CONF_ILLUMINANCE_IN_ROOM: False,
-            CONF_ILLUMINANCE_ON: 30,
-            CONF_ILLUMINANCE_OFF: 300,
-            CONF_COVERS: [COVER],
-        },
+        hass, **{**OUTDOOR_SETTINGS, CONF_COVERS: [COVER], CONF_COVER_MIN_POSITION: 50}
     )
 
-    # Bright outside, but the cover is closed: counts as dark
+    # Bright outside, but the cover is open less than 50 %: counts as dark
     await _set(hass, MOTION, STATE_ON)
     assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
     await _set_light(hass, "on")
     member_calls.reset_mock()
 
-    # Partly open covers report "open": the sensor applies again
-    await _set(hass, COVER, "opening")
+    hass.states.async_set(COVER, "opening", {"current_position": 40})
+    await hass.async_block_till_done()
     assert _services(member_calls) == []
-    await _set(hass, COVER, "open")
+
+    # Open far enough: the outdoor sensor counts again and turns the group off
+    hass.states.async_set(COVER, "open", {"current_position": 50})
+    await hass.async_block_till_done()
     assert _services(member_calls) == [(SERVICE_TURN_OFF, {})]
 
 
-async def test_unavailable_cover_is_ignored(hass: HomeAssistant, member_calls) -> None:
-    hass.states.async_set(LUX, "500")
-    hass.states.async_set(COVER, "unavailable")
+async def test_cover_without_position_uses_state(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(OUTDOOR, "2000")
+    hass.states.async_set(COVER, "closed")
     await _setup(
-        hass, **{CONF_ILLUMINANCE_SENSOR: LUX, CONF_ILLUMINANCE_ON: 30, CONF_COVERS: [COVER]}
+        hass, **{**OUTDOOR_SETTINGS, CONF_COVERS: [COVER], CONF_COVER_MIN_POSITION: 100}
+    )
+
+    await _set(hass, MOTION, STATE_ON)
+    assert _services(member_calls) == [(SERVICE_TURN_ON, {})]
+    await _set_light(hass, "on")
+    member_calls.reset_mock()
+
+    await _set(hass, COVER, "open")  # counts as fully open
+    assert _services(member_calls) == [(SERVICE_TURN_OFF, {})]
+
+
+async def test_cover_min_position_zero(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(OUTDOOR, "2000")
+    hass.states.async_set(COVER, "closed", {"current_position": 0})
+    await _setup(hass, **{**OUTDOOR_SETTINGS, CONF_COVERS: [COVER], CONF_COVER_MIN_POSITION: 0})
+
+    # 0 %: the covers do not matter
+    await _set(hass, MOTION, STATE_ON)
+    assert _services(member_calls) == []
+
+
+async def test_unavailable_cover_is_ignored(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(OUTDOOR, "2000")
+    hass.states.async_set(COVER, "unavailable")
+    await _setup(hass, **{**OUTDOOR_SETTINGS, CONF_COVERS: [COVER]})
+    await _set(hass, MOTION, STATE_ON)
+    assert _services(member_calls) == []
+
+
+async def test_covers_do_not_affect_sensor_in_room(hass: HomeAssistant, member_calls) -> None:
+    hass.states.async_set(LUX, "80")
+    hass.states.async_set(OUTDOOR, "100")
+    hass.states.async_set(COVER, "closed", {"current_position": 0})
+    await _setup(
+        hass,
+        **{
+            CONF_ILLUMINANCE_SENSOR: LUX,
+            CONF_ILLUMINANCE_ON: 30,
+            **OUTDOOR_SETTINGS,
+            CONF_COVERS: [COVER],
+        },
     )
     await _set(hass, MOTION, STATE_ON)
     assert _services(member_calls) == []
+
+
+async def test_number_entities_outdoor(hass: HomeAssistant) -> None:
+    hass.states.async_set(OUTDOOR, "100")
+    entry = await _setup(
+        hass, **{**OUTDOOR_SETTINGS, CONF_COVERS: [COVER], CONF_COVER_MIN_POSITION: 70}
+    )
+    assert number_entity_id(hass, entry, CONF_ILLUMINANCE_ON) is None
+    assert hass.states.get(number_entity_id(hass, entry, CONF_OUTDOOR_ON)).state == "500.0"
+    assert hass.states.get(number_entity_id(hass, entry, CONF_OUTDOOR_OFF)).state == "1500.0"
+    position_id = number_entity_id(hass, entry, CONF_COVER_MIN_POSITION)
+    assert hass.states.get(position_id).state == "70.0"
+
+    await hass.services.async_call(
+        NUMBER_DOMAIN, "set_value", {ATTR_ENTITY_ID: position_id, "value": 20}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert group_data(entry)[CONF_COVER_MIN_POSITION] == 20
+    assert group_settings(entry).motion.cover_min_position == 20
+
+
+# --------------------------------------------------------------------------- migration
+
+
+async def _setup_legacy(hass: HomeAssistant, data: dict[str, Any]):
+    """Load a group stored by 0.17.0, with its number entities already registered."""
+    set_member(hass, LIGHT, "off")
+    hass.states.async_set(MOTION, STATE_OFF)
+    global_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ENTRY_TYPE_GLOBAL,
+        data={CONF_ENTRY_TYPE: ENTRY_TYPE_GLOBAL},
+    )
+    groups_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ENTRY_TYPE_GROUPS,
+        data={CONF_ENTRY_TYPE: ENTRY_TYPE_GROUPS},
+        subentries_data=[
+            ConfigSubentryData(
+                data={CONF_ENTITIES: [LIGHT], CONF_MOTION_SENSORS: [MOTION], **data},
+                subentry_type=SUBENTRY_TYPE_GROUP,
+                title="Wohnzimmer",
+                unique_id=None,
+            )
+        ],
+    )
+    global_entry.add_to_hass(hass)
+    groups_entry.add_to_hass(hass)
+    subentry_id = group_id(groups_entry)
+    registry = er.async_get(hass)
+    old_ids = {
+        key: registry.async_get_or_create(
+            "number",
+            DOMAIN,
+            f"{subentry_id}_{key}",
+            config_entry=groups_entry,
+            config_subentry_id=subentry_id,
+            suggested_object_id=f"wohnzimmer_{key}",
+        ).entity_id
+        for key in (CONF_ILLUMINANCE_ON, LEGACY_ILLUMINANCE_OFF)
+    }
+    for entry in (global_entry, groups_entry):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return groups_entry, old_ids
+
+
+async def test_migrates_sensor_outside_the_room(hass: HomeAssistant) -> None:
+    entry, old_ids = await _setup_legacy(
+        hass,
+        {
+            CONF_ILLUMINANCE_SENSOR: LUX,
+            LEGACY_ILLUMINANCE_IN_ROOM: False,
+            CONF_ILLUMINANCE_ON: 25,
+            LEGACY_ILLUMINANCE_OFF: 250,
+            CONF_COVERS: [COVER],
+        },
+    )
+    assert group_data(entry) == {
+        CONF_ENTITIES: [LIGHT],
+        CONF_MOTION_SENSORS: [MOTION],
+        CONF_OUTDOOR_SENSOR: LUX,
+        CONF_OUTDOOR_ON: 25,
+        CONF_OUTDOOR_OFF: 250,
+        CONF_COVERS: [COVER],
+    }
+    # The number entities keep their entity IDs
+    assert number_entity_id(hass, entry, CONF_OUTDOOR_ON) == old_ids[CONF_ILLUMINANCE_ON]
+    assert number_entity_id(hass, entry, CONF_OUTDOOR_OFF) == old_ids[LEGACY_ILLUMINANCE_OFF]
+    assert number_entity_id(hass, entry, CONF_ILLUMINANCE_ON) is None
+    assert hass.states.get(old_ids[CONF_ILLUMINANCE_ON]).state == "25.0"
+
+
+async def test_migrates_sensor_in_the_room(hass: HomeAssistant) -> None:
+    entry, old_ids = await _setup_legacy(
+        hass,
+        {
+            CONF_ILLUMINANCE_SENSOR: LUX,
+            LEGACY_ILLUMINANCE_IN_ROOM: True,
+            CONF_ILLUMINANCE_ON: 25,
+            LEGACY_ILLUMINANCE_OFF: 250,
+        },
+    )
+    assert group_data(entry) == {
+        CONF_ENTITIES: [LIGHT],
+        CONF_MOTION_SENSORS: [MOTION],
+        CONF_ILLUMINANCE_SENSOR: LUX,
+        CONF_ILLUMINANCE_ON: 25,
+    }
+    assert number_entity_id(hass, entry, CONF_ILLUMINANCE_ON) == old_ids[CONF_ILLUMINANCE_ON]
+    assert er.async_get(hass).async_get(old_ids[LEGACY_ILLUMINANCE_OFF]) is None
 
 
 # --------------------------------------------------------------------------- entities
@@ -396,8 +576,9 @@ async def test_number_entities(hass: HomeAssistant, member_calls) -> None:
     on_id = number_entity_id(hass, entry, CONF_ILLUMINANCE_ON)
     assert hass.states.get(delay_id).state == "60.0"
     assert hass.states.get(on_id).state == "30.0"
-    # Only a sensor outside the room has an off threshold
-    assert number_entity_id(hass, entry, CONF_ILLUMINANCE_OFF) is None
+    # Only with an outdoor sensor (and covers)
+    assert number_entity_id(hass, entry, CONF_OUTDOOR_ON) is None
+    assert number_entity_id(hass, entry, CONF_COVER_MIN_POSITION) is None
     runtime_before = entry.runtime_data
 
     await hass.services.async_call(
@@ -443,7 +624,6 @@ async def _add_group(hass: HomeAssistant, entry, motion: dict[str, Any]):
 async def test_add_group_with_motion(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
     hass.states.async_set(MOTION, STATE_OFF)
-    hass.states.async_set(LUX, "10")
     entry = await setup_groups(hass)
 
     result = await _add_group(
@@ -453,10 +633,12 @@ async def test_add_group_with_motion(hass: HomeAssistant) -> None:
             CONF_MOTION_SENSORS: [MOTION],
             CONF_MOTION_OFF_DELAY: 90,
             CONF_ILLUMINANCE_SENSOR: LUX,
-            CONF_ILLUMINANCE_IN_ROOM: False,
             CONF_ILLUMINANCE_ON: 25,
-            CONF_ILLUMINANCE_OFF: 250,
+            CONF_OUTDOOR_SENSOR: OUTDOOR,
+            CONF_OUTDOOR_ON: 400,
+            CONF_OUTDOOR_OFF: 1200,
             CONF_COVERS: [COVER],
+            CONF_COVER_MIN_POSITION: 80,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -465,12 +647,15 @@ async def test_add_group_with_motion(hass: HomeAssistant) -> None:
         CONF_MOTION_SENSORS: [MOTION],
         CONF_MOTION_OFF_DELAY: 90,
         CONF_ILLUMINANCE_SENSOR: LUX,
-        CONF_ILLUMINANCE_IN_ROOM: False,
         CONF_ILLUMINANCE_ON: 25,
-        CONF_ILLUMINANCE_OFF: 250,
+        CONF_OUTDOOR_SENSOR: OUTDOOR,
+        CONF_OUTDOOR_ON: 400,
+        CONF_OUTDOOR_OFF: 1200,
         CONF_COVERS: [COVER],
+        CONF_COVER_MIN_POSITION: 80,
     }
-    assert number_entity_id(hass, entry, CONF_ILLUMINANCE_OFF) is not None
+    for key in (CONF_ILLUMINANCE_ON, CONF_OUTDOOR_ON, CONF_OUTDOOR_OFF, CONF_COVER_MIN_POSITION):
+        assert number_entity_id(hass, entry, key) is not None
 
 
 async def test_add_group_motion_defaults_dropped_without_sensors(hass: HomeAssistant) -> None:
@@ -484,10 +669,11 @@ async def test_add_group_motion_defaults_dropped_without_sensors(hass: HomeAssis
         {
             CONF_MOTION_SENSORS: [],
             CONF_MOTION_OFF_DELAY: 120,
-            CONF_ILLUMINANCE_IN_ROOM: True,
             CONF_ILLUMINANCE_ON: 30,
-            CONF_ILLUMINANCE_OFF: 300,
+            CONF_OUTDOOR_ON: 500,
+            CONF_OUTDOOR_OFF: 1500,
             CONF_COVERS: [],
+            CONF_COVER_MIN_POSITION: 50,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -498,7 +684,7 @@ async def test_add_group_motion_errors(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
     entry = await setup_groups(hass)
 
-    result = await _add_group(hass, entry, {CONF_ILLUMINANCE_SENSOR: LUX})
+    result = await _add_group(hass, entry, {CONF_OUTDOOR_SENSOR: OUTDOOR})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "motion_sensor_required"}
 
@@ -507,14 +693,21 @@ async def test_add_group_motion_errors(hass: HomeAssistant) -> None:
         entry,
         {
             CONF_MOTION_SENSORS: [MOTION],
-            CONF_ILLUMINANCE_SENSOR: LUX,
-            CONF_ILLUMINANCE_IN_ROOM: False,
-            CONF_ILLUMINANCE_ON: 300,
-            CONF_ILLUMINANCE_OFF: 300,
+            CONF_OUTDOOR_SENSOR: OUTDOOR,
+            CONF_OUTDOOR_ON: 300,
+            CONF_OUTDOOR_OFF: 300,
         },
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "illuminance_thresholds"}
+
+    result = await _add_group(
+        hass,
+        entry,
+        {CONF_MOTION_SENSORS: [MOTION], CONF_ILLUMINANCE_SENSOR: LUX, CONF_COVERS: [COVER]},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "covers_need_outdoor_sensor"}
 
 
 async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> None:
@@ -527,7 +720,8 @@ async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> N
     suggested = suggested_values(result)
     assert suggested[CONF_MOTION_SENSORS] == [MOTION]
     assert suggested[CONF_MOTION_OFF_DELAY] == 60
-    assert suggested[CONF_ILLUMINANCE_IN_ROOM] is True
+    assert suggested[CONF_OUTDOOR_ON] == 500
+    assert suggested[CONF_COVER_MIN_POSITION] == 50
 
     await hass.config_entries.subentries.async_configure(
         result["flow_id"],

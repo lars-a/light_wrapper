@@ -2,7 +2,7 @@
 
 [English](README.md) | **Deutsch**
 
-Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei einen Lichtsensor und die Rollos des Raums, und sie arbeitet als **Lichtwecker**, der vor einer Weckzeit langsam heller wird.
+Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei Lichtsensoren im Raum und außen sowie die Rollos des Raums, und sie arbeitet als **Lichtwecker**, der vor einer Weckzeit langsam heller wird.
 
 ## Installation
 
@@ -72,8 +72,10 @@ Pro Lichtgruppe entsteht ein Gerät mit:
 | `switch.<name>_standardwerte_auch_wenn_an` | Standardwerte auch bei schon eingeschalteter Gruppe anwenden (standardmäßig an, siehe unten) |
 | `switch.<name>_bewegungssteuerung` | Bewegungssteuerung pausieren oder fortsetzen (nur mit Bewegungsmeldern, standardmäßig an) |
 | `number.<name>_bewegung_nachlaufzeit` | Nachlaufzeit der Bewegungssteuerung in s (nur mit Bewegungsmeldern) |
-| `number.<name>_bewegung_einschalten_unter` | Bewegung schaltet nur unter dieser Helligkeit ein, in lx (nur mit Lichtsensor) |
-| `number.<name>_bewegung_ausschalten_uber` | Schaltet über dieser Helligkeit aus, in lx (nur mit Lichtsensor außerhalb des Raums) |
+| `number.<name>_bewegung_einschalten_unter_im_raum` | Bewegung schaltet nur unter dieser Helligkeit im Raum ein, in lx (nur mit Lichtsensor im Raum) |
+| `number.<name>_bewegung_einschalten_unter_aussen` | Bewegung schaltet nur unter dieser Helligkeit außen ein, in lx (nur mit Lichtsensor außen) |
+| `number.<name>_bewegung_ausschalten_uber_aussen` | Schaltet über dieser Helligkeit außen aus, in lx (nur mit Lichtsensor außen) |
+| `number.<name>_rollos_mindestens_offen` | So weit müssen die Rollos offen sein, damit der Außensensor zählt, in % (nur mit Außensensor und Rollos) |
 | `binary_sensor.<name>_lichtwecker_aktiv` | An, solange der Lichtwecker läuft (nur mit Weckzeit-Sensor) |
 | `switch.<name>_lichtwecker` | Lichtwecker pausieren oder fortsetzen (nur mit Weckzeit-Sensor, standardmäßig an) |
 | `number.<name>_lichtwecker_dauer` | Dauer des Lichtweckers in min (nur mit Weckzeit-Sensor) |
@@ -140,10 +142,11 @@ Im Abschnitt **Bewegungssteuerung** des Gruppen-Dialogs wählst du Bewegungsmeld
 * **Einschalten:** Meldet einer der Sensoren Bewegung und ist die Gruppe aus, wird sie eingeschaltet, mit ihren Standardwerten und Übergängen wie bei einem `light.turn_on` ohne Parameter.
 * **Ausschalten:** Hat keiner der Sensoren während der **Nachlaufzeit** (ohne eigene Einstellung 120 s) Bewegung gemeldet, wird die Gruppe ausgeschaltet.
 * **Von Hand hat Vorrang:** Die Bewegungssteuerung schaltet nur aus, was sie selbst eingeschaltet hat. Schaltest du die Gruppe (oder eines ihrer Lichter) selbst ein, bleibt sie an. Schaltest du sie bei Bewegung aus, bleibt sie aus, bis keine Bewegung mehr erkannt wird. Ob die Bewegungssteuerung die Gruppe eingeschaltet hat, zeigt das Attribut `turned_on_by_motion` des Lichts; es bleibt über Neustarts erhalten.
-* **Lichtsensor** (optional, `sensor` mit der Geräteklasse illuminance): Bewegung schaltet nur ein, wenn der Sensor weniger als **„Einschalten unter“** meldet (ohne eigene Einstellung 30 lx). Ist der Sensor nicht verfügbar, gilt es als dunkel.
-  * **„Lichtsensor ist im Raum“** (standardmäßig an): Der Sensor misst das eigene Licht mit und entscheidet deshalb nur über das Einschalten. Eine Minute nach dem Ausschalten gilt noch der Wert von vor dem Einschalten, weil der Sensor das Licht eventuell noch anzeigt.
-  * Ist die Einstellung **aus** (z. B. bei einem Außensensor), wird die Gruppe bei Bewegung auch ausgeschaltet, wenn der Sensor mehr als **„Ausschalten über“** meldet (ohne eigene Einstellung 300 lx; muss größer als „Einschalten unter“ sein). Wird es bei Bewegung wieder dunkel genug, schaltet sie wieder ein.
-* **Rollos** (optional): Solange eines der Rollos nicht offen ist (Zustand `closed`, `closing` oder `opening`; ein teilweise geöffnetes Rollo gilt als offen), wird der Lichtsensor ignoriert: Es gilt als dunkel, und wegen Helligkeit wird nicht ausgeschaltet. Nicht verfügbare Rollos zählen nicht.
+* **Lichtsensoren** (optional, `sensor` mit der Geräteklasse illuminance): einer für den Raum und einer für außen. Bewegung schaltet nur ein, wenn jeder Sensor, der zählt, weniger als seinen Schwellwert meldet. Ist ein Sensor nicht verfügbar, gilt es als dunkel.
+  * **Sensor im Raum:** Er misst das eigene Licht mit und entscheidet deshalb nur über das Einschalten (**„Einschalten unter (im Raum)“**, ohne eigene Einstellung 30 lx). Eine Minute nach dem Ausschalten gilt noch der Wert von vor dem Einschalten, weil der Sensor das Licht eventuell noch anzeigt.
+  * **Außensensor:** Er hat einen eigenen Schwellwert zum Einschalten (**„Einschalten unter (außen)“**, ohne eigene Einstellung 500 lx). Bei Bewegung wird die Gruppe auch ausgeschaltet, wenn er mehr als **„Ausschalten über (außen)“** meldet (ohne eigene Einstellung 1500 lx; muss größer als der Einschalt-Schwellwert sein). Wird es bei Bewegung wieder dunkel genug, schaltet sie wieder ein.
+* **Rollos** (optional, nur mit Außensensor): Der Außensensor zählt nur, solange alle Rollos mindestens **„Rollos mindestens offen“** geöffnet sind (ohne eigene Einstellung 50 %; 0 %: Rollos spielen keine Rolle). Sonst wird er ignoriert: Es gilt als dunkel, und wegen Helligkeit wird nicht ausgeschaltet. Die Position kommt aus `current_position` des Rollos; ein Rollo ohne Position gilt als 100 %, solange es `open` ist, sonst als 0 %. Nicht verfügbare Rollos zählen nicht. Den Sensor im Raum betreffen die Rollos nicht.
+* **Update von 0.17:** Ein Sensor, der als „nicht im Raum“ eingestellt war, wird zum Außensensor, mit seinen Schwellwerten und Number-Entitäten (deren Entity-IDs bleiben).
 * Der Schalter **„Bewegungssteuerung“** pausiert die Bewegungssteuerung, ohne ihre Einstellungen zu ändern; eine laufende Nachlaufzeit wird abgebrochen. Nachlaufzeit und Schwellwerte lassen sich über ihre Number-Entitäten ohne Neuladen ändern.
 
 ## Lichtwecker

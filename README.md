@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking an illuminance sensor and the room's covers into account, and works as a **wake-up light** that brightens slowly before an alarm.
+Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking illuminance sensors in the room and outside and the room's covers into account, and works as a **wake-up light** that brightens slowly before an alarm.
 
 ## Installation
 
@@ -72,8 +72,10 @@ Each light group gets a device with:
 | `switch.<name>_apply_defaults_when_on` | Apply defaults even if the group is already on (on by default, see below) |
 | `switch.<name>_motion_control` | Pause or resume the motion control (only with motion sensors, on by default) |
 | `number.<name>_motion_off_delay` | Off delay of the motion control in s (only with motion sensors) |
-| `number.<name>_motion_turn_on_below` | Motion only turns on below this illuminance, in lx (only with an illuminance sensor) |
-| `number.<name>_motion_turn_off_above` | Turns off above this illuminance, in lx (only with an illuminance sensor outside the room) |
+| `number.<name>_motion_turn_on_below_room` | Motion only turns on below this illuminance in the room, in lx (only with an illuminance sensor in the room) |
+| `number.<name>_motion_turn_on_below_outdoor` | Motion only turns on below this illuminance outside, in lx (only with an outdoor illuminance sensor) |
+| `number.<name>_motion_turn_off_above_outdoor` | Turns off above this illuminance outside, in lx (only with an outdoor illuminance sensor) |
+| `number.<name>_covers_open_at_least` | How far the covers must be open for the outdoor sensor to count, in % (only with an outdoor sensor and covers) |
 | `binary_sensor.<name>_wake_up_light_active` | On while the wake-up light is running (only with an alarm sensor) |
 | `switch.<name>_wake_up_light` | Pause or resume the wake-up light (only with an alarm sensor, on by default) |
 | `number.<name>_wake_up_duration` | Duration of the wake-up light in min (only with an alarm sensor) |
@@ -140,10 +142,11 @@ In the **Motion control** section of the group's dialog you can pick motion or p
 * **Turning on:** when one of the sensors detects motion and the group is off, it turns on, with its defaults and transitions as with a `light.turn_on` without parameters.
 * **Turning off:** when none of the sensors has detected motion for the **off delay** (120 s unless set otherwise), the group turns off.
 * **Manual control wins:** the motion control only turns off what it turned on itself. If you turn the group (or one of its lights) on yourself, it stays on. If you turn it off while there is motion, it stays off until no motion is detected anymore. Whether the motion control turned the group on is shown in the `turned_on_by_motion` attribute of the light and is kept across restarts.
-* **Illuminance sensor** (optional, `sensor` with device class illuminance): motion only turns the group on if the sensor reports less than **"Turn on below"** (30 lx unless set otherwise). If the sensor is unavailable, it counts as dark.
-  * **"Illuminance sensor is in the room"** (on by default): the sensor also measures the group's own light, so it only decides about turning on. For a minute after the group turned off, the value measured before it turned on is used, because the sensor may still show the light.
-  * If it is **off** (for example an outdoor sensor), the group also turns off during motion when the sensor reports more than **"Turn off above"** (300 lx unless set otherwise; must be greater than "Turn on below"). It turns on again when it gets dark enough during motion.
-* **Covers** (optional): while one of the covers is not open (state `closed`, `closing` or `opening`; a partly open cover counts as open), the illuminance sensor is ignored: it counts as dark, and the group is not turned off because it is bright. Unavailable covers are not counted.
+* **Illuminance sensors** (optional, `sensor` with device class illuminance): there is one for the room and one for outside. Motion only turns the group on when every sensor that counts reports less than its threshold. A sensor that is unavailable counts as dark.
+  * **Sensor in the room:** it also measures the group's own light, so it only decides about turning on (**"Turn on below (room)"**, 30 lx unless set otherwise). For a minute after the group turned off, the value measured before it turned on is used, because the sensor may still show the light.
+  * **Outdoor sensor:** it has its own threshold for turning on (**"Turn on below (outdoor)"**, 500 lx unless set otherwise). During motion, the group also turns off when it reports more than **"Turn off above (outdoor)"** (1500 lx unless set otherwise; must be greater than the turn-on threshold). It turns on again when it gets dark enough during motion.
+* **Covers** (optional, only with an outdoor sensor): the outdoor sensor only counts while all covers are open at least **"Covers open at least"** (50 % unless set otherwise; 0 %: the covers do not matter). Otherwise it is ignored: it counts as dark, and the group is not turned off because it is bright. The position comes from the cover's `current_position`; a cover without a position counts as 100 % while it is `open` and as 0 % otherwise. Unavailable covers are not counted. The sensor in the room is not affected by the covers.
+* **Update from 0.17:** a sensor marked as "not in the room" becomes the outdoor sensor, with its thresholds and number entities (their entity IDs stay).
 * The **"Motion control"** switch pauses the motion control without changing its settings; a running off delay is cancelled. The off delay and thresholds can be changed with their number entities without a reload.
 
 ## Wake-up light

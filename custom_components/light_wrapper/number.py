@@ -15,9 +15,11 @@ from .const import (
     CONF_DEFAULT_COLOR_TEMP,
     CONF_DEFAULT_TRANSITION_OFF,
     CONF_DEFAULT_TRANSITION_ON,
-    CONF_ILLUMINANCE_OFF,
+    CONF_COVER_MIN_POSITION,
     CONF_ILLUMINANCE_ON,
     CONF_MOTION_OFF_DELAY,
+    CONF_OUTDOOR_OFF,
+    CONF_OUTDOOR_ON,
     CONF_WAKEUP_BRIGHTNESS_END,
     CONF_WAKEUP_BRIGHTNESS_START,
     CONF_WAKEUP_COLOR_TEMP_END,
@@ -26,6 +28,7 @@ from .const import (
     MAX_WAKEUP_DURATION,
     MIN_WAKEUP_DURATION,
     MAX_BRIGHTNESS_PCT,
+    MAX_COVER_POSITION,
     MAX_ILLUMINANCE,
     MAX_MOTION_OFF_DELAY,
     MIN_ILLUMINANCE,
@@ -33,6 +36,7 @@ from .const import (
     MAX_COLOR_TEMP_KELVIN,
     MAX_TRANSITION,
     MIN_BRIGHTNESS_PCT,
+    MIN_COVER_POSITION,
     MIN_COLOR_TEMP_KELVIN,
     MIN_TRANSITION,
     TRANSITION_KEYS,
@@ -91,8 +95,10 @@ def _motion_number_classes(motion: MotionSettings) -> list[type[_MotionNumber]]:
     classes: list[type[_MotionNumber]] = [MotionOffDelayNumber]
     if motion.illuminance_sensor is not None:
         classes.append(IlluminanceOnNumber)
-    if motion.turns_off_when_bright:
-        classes.append(IlluminanceOffNumber)
+    if motion.outdoor_sensor is not None:
+        classes += [OutdoorOnNumber, OutdoorOffNumber]
+    if motion.uses_covers:
+        classes.append(CoverMinPositionNumber)
     return classes
 
 
@@ -227,14 +233,35 @@ class IlluminanceOnNumber(_MotionNumber):
     _attr_native_unit_of_measurement = LIGHT_LUX
 
 
-class IlluminanceOffNumber(_MotionNumber):
-    _option_key = CONF_ILLUMINANCE_OFF
-    _attribute = "illuminance_off"
-    _attr_translation_key = "illuminance_off"
-    _attr_icon = "mdi:brightness-7"
+class OutdoorOnNumber(_MotionNumber):
+    _option_key = CONF_OUTDOOR_ON
+    _attribute = "outdoor_on"
+    _attr_translation_key = "outdoor_illuminance_on"
+    _attr_icon = "mdi:weather-sunset"
     _attr_native_min_value = MIN_ILLUMINANCE
     _attr_native_max_value = MAX_ILLUMINANCE
     _attr_native_unit_of_measurement = LIGHT_LUX
+
+
+class OutdoorOffNumber(_MotionNumber):
+    _option_key = CONF_OUTDOOR_OFF
+    _attribute = "outdoor_off"
+    _attr_translation_key = "outdoor_illuminance_off"
+    _attr_icon = "mdi:weather-sunny"
+    _attr_native_min_value = MIN_ILLUMINANCE
+    _attr_native_max_value = MAX_ILLUMINANCE
+    _attr_native_unit_of_measurement = LIGHT_LUX
+
+
+class CoverMinPositionNumber(_MotionNumber):
+    _option_key = CONF_COVER_MIN_POSITION
+    _attribute = "cover_min_position"
+    _attr_translation_key = "cover_min_position"
+    _attr_icon = "mdi:window-shutter-open"
+    _attr_mode = NumberMode.SLIDER
+    _attr_native_min_value = MIN_COVER_POSITION
+    _attr_native_max_value = MAX_COVER_POSITION
+    _attr_native_unit_of_measurement = PERCENTAGE
 
 
 class _WakeupNumber(LightWrapperSettingEntity, NumberEntity):
