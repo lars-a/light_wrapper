@@ -1,3 +1,5 @@
 # Official test package of Home Assistant; its version matches the Home Assistant version it brings.
-pytest-homeassistant
+# The "bluetooth" extra pins habluetooth to the version its fixtures expect; without it pip installs the
+# latest one, which can break all tests.
+pytest-homeassistant[bluetooth]
 pytest-timeout
