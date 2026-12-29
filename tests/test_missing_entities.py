@@ -5,11 +5,13 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import CONF_ENTITIES
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.light_wrapper.const import (
+    CONF_AREA,
     CONF_MOTION_SENSORS,
     CONF_WAKEUP_ALARM_SENSOR,
     CONF_WAKEUP_PERSON,
@@ -144,3 +146,29 @@ async def test_member_list_setting_is_read_on_change(hass: HomeAssistant) -> Non
     )
     await hass.async_block_till_done()
     assert _issue(hass, subentry.subentry_id) is None
+
+
+async def test_issue_names_the_area(hass: HomeAssistant) -> None:
+    areas = ar.async_get(hass)
+    kitchen = areas.async_create("Kitchen")
+    office = areas.async_create("Office")
+    entry = await setup_wrapper(hass, ["light.decke"], **{CONF_AREA: kitchen.id})
+    subentry_id = group_id(entry)
+
+    def label() -> str:
+        return _issue(hass, subentry_id).translation_placeholders["group"]
+
+    assert label() == "Wohnzimmer (Kitchen)"
+
+    device = find_device(hass, subentry_id)
+    dr.async_get(hass).async_update_device(device.id, area_id=office.id)
+    await hass.async_block_till_done()
+    assert label() == "Wohnzimmer (Office)"
+
+    areas.async_update(office.id, name="Study")
+    await hass.async_block_till_done()
+    assert label() == "Wohnzimmer (Study)"
+
+    dr.async_get(hass).async_update_device(device.id, area_id=None)
+    await hass.async_block_till_done()
+    assert label() == "Wohnzimmer"

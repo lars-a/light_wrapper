@@ -14,7 +14,12 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ENTITIES, EVENT_STATE_CHANGED
 from homeassistant.core import CALLBACK_TYPE, CoreState, Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.start import async_at_started
 
 from .const import DOMAIN, SUBENTRY_TYPE_GROUP
@@ -48,6 +53,22 @@ def _is_missing(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 @callback
+def _group_label(
+    hass: HomeAssistant, entry: ConfigEntry, subentry_id: str, title: str
+) -> str:
+    """Name of the group, with the area of its device if it has one.
+
+    Groups in different areas often have the same name.
+    """
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
+        if (DOMAIN, subentry_id) not in device.identifiers or not device.area_id:
+            continue
+        if area := ar.async_get(hass).async_get_area(device.area_id):
+            return f"{title} ({area.name})"
+    return title
+
+
+@callback
 def async_check_missing(
     hass: HomeAssistant, entry: ConfigEntry, disabled_groups: set[str]
 ) -> None:
@@ -69,7 +90,7 @@ def async_check_missing(
         issue_id = f"{ISSUE_PREFIX}{subentry_id}"
         current.add(issue_id)
         placeholders = {
-            "group": subentry.title,
+            "group": _group_label(hass, entry, subentry_id, subentry.title),
             "entities": "\n".join(f"- `{entity_id}`" for entity_id in missing),
         }
         previous = issue_registry.async_get_issue(DOMAIN, issue_id)
@@ -104,6 +125,8 @@ def async_watch_missing(
 ) -> list[CALLBACK_TYPE]:
     """Call `check` once started and when a configured entity appears or goes.
 
+    Also when an area or the area of a device changes, as the issues name it.
+
     The configured entities are read on every event, so changes that do not
     reload the entry are covered too. Returns the callbacks to stop watching.
     """
@@ -127,6 +150,10 @@ def async_watch_missing(
         return _is_configured(data["entity_id"], data.get("old_entity_id"))
 
     @callback
+    def _area_filter(data: Mapping[str, Any]) -> bool:
+        return data["action"] == "update" and "area_id" in data["changes"]
+
+    @callback
     def _changed(_event: Event[Any]) -> None:
         check()
 
@@ -139,5 +166,9 @@ def async_watch_missing(
         hass.bus.async_listen(
             er.EVENT_ENTITY_REGISTRY_UPDATED, _changed, event_filter=_registry_filter
         ),
+        hass.bus.async_listen(
+            dr.EVENT_DEVICE_REGISTRY_UPDATED, _changed, event_filter=_area_filter
+        ),
+        hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, _changed),
         async_at_started(hass, _started),
     ]
