@@ -16,10 +16,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create the "Wake-up light active" sensor of each group with an alarm sensor."""
-    for subentry_id, data in entry.runtime_data.groups.items():
+    for group_id, data in entry.runtime_data.groups.items():
         if data.wakeup is not None:
             async_add_entities(
-                [WakeupActiveBinarySensor(entry, subentry_id)], config_subentry_id=subentry_id
+                [WakeupActiveBinarySensor(entry, group_id)]
             )
 
 
@@ -32,10 +32,10 @@ class WakeupActiveBinarySensor(BinarySensorEntity):
     _attr_translation_key = "wakeup_active"
     _attr_icon = "mdi:weather-sunset-up"
 
-    def __init__(self, entry: LightWrapperConfigEntry, subentry_id: str) -> None:
-        self._data = entry.runtime_data.groups[subentry_id]
-        self._attr_unique_id = f"{subentry_id}_wakeup_active"
-        self._attr_device_info = device_info(entry, entry.subentries[subentry_id])
+    def __init__(self, entry: LightWrapperConfigEntry, group_id: str) -> None:
+        self._data = entry.runtime_data.groups[group_id]
+        self._attr_unique_id = f"{group_id}_wakeup_active"
+        self._attr_device_info = device_info(entry)
 
     @property
     def is_on(self) -> bool:

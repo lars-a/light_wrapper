@@ -1,7 +1,8 @@
 """Light Wrapper: combines several lights into one light entity with defaults.
 
-There are two config entries: "Global settings" (its options are the default
-transitions for all groups) and "Light groups" (each light group is a subentry).
+There is one config entry per light group and one "Global settings" entry (its
+options are the default transitions for all groups). Up to 0.19 the groups were
+subentries of a "Light groups" entry, which is split up on the first start.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
+import inspect
 import logging
 from typing import Any
 
@@ -30,13 +32,14 @@ from homeassistant.helpers import (
 from homeassistant.helpers.typing import ConfigType
 
 from .capabilities import async_keep_capabilities, async_setup_capabilities
-from .missing import async_check_missing, async_delete_missing_issues, async_watch_missing
+from .missing import async_check_missing, async_delete_missing_issue, async_watch_missing
 from .motion import MotionSettings, motion_enabled_from_options, motion_settings_from_options
 from .wakeup import WakeupSettings, wakeup_settings_from_options
 from .const import (
     CONF_APPLY_WHEN_ON,
     CONF_AREA,
     CONF_ENTRY_TYPE,
+    CONF_GROUP_ID,
     CONF_HIDE_MEMBERS,
     CONF_ILLUMINANCE_ON,
     CONF_ILLUMINANCE_SENSOR,
@@ -49,6 +52,8 @@ from .const import (
     DEFAULT_KEYS,
     DOMAIN,
     ENTRY_TYPE_GLOBAL,
+    ENTRY_TYPE_GROUP,
+    ENTRY_TYPE_GROUPS,
     IMPORT_OPTIONS,
     IMPORT_TITLE,
     LEGACY_ILLUMINANCE_IN_ROOM,
@@ -153,11 +158,11 @@ class LightWrapperRuntime:
     """Runtime data of a config entry.
 
     Global entry: global_settings holds the settings, groups is empty.
-    Groups entry: groups holds one entry per light group, global_settings is unused.
+    Group entry: groups holds its settings by group_id, global_settings is unused.
     """
 
     global_settings: LightWrapperData
-    groups: dict[str, LightWrapperData]  # subentry_id -> settings
+    groups: dict[str, LightWrapperData]  # group_id -> settings
     structure: Hashable
 
 
@@ -209,8 +214,24 @@ def global_defaults(hass: HomeAssistant) -> dict[str, float]:
     return {}
 
 
-def group_subentries(entry: ConfigEntry) -> dict[str, ConfigSubentry]:
-    """All light groups of the entry."""
+def is_group(entry: ConfigEntry) -> bool:
+    """True for the entry of a light group."""
+    return entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_GROUP
+
+
+def group_id_of(entry: ConfigEntry) -> str:
+    """Key of a group for unique_ids and the device identifier."""
+    return entry.data.get(CONF_GROUP_ID, entry.entry_id)
+
+
+@callback
+def group_entries(hass: HomeAssistant) -> list[ConfigEntry]:
+    """The entries of all light groups."""
+    return [entry for entry in hass.config_entries.async_entries(DOMAIN) if is_group(entry)]
+
+
+def legacy_subentries(entry: ConfigEntry) -> dict[str, ConfigSubentry]:
+    """Light groups still stored in a "Light groups" entry (up to 0.19)."""
     return {
         subentry_id: subentry
         for subentry_id, subentry in entry.subentries.items()
@@ -218,54 +239,65 @@ def group_subentries(entry: ConfigEntry) -> dict[str, ConfigSubentry]:
     }
 
 
-def _group_settings(subentry: ConfigSubentry) -> LightWrapperData:
+def _group_settings(options: Mapping[str, Any]) -> LightWrapperData:
     return LightWrapperData(
-        entities=list(subentry.data.get(CONF_ENTITIES, [])),
-        defaults=defaults_from_options(subentry.data),
-        apply_when_on=apply_when_on_from_options(subentry.data),
-        on_when_all_on=on_when_all_on_from_options(subentry.data),
-        motion=motion_settings_from_options(subentry.data),
-        motion_enabled=motion_enabled_from_options(subentry.data),
-        wakeup=wakeup_settings_from_options(subentry.data),
+        entities=list(options.get(CONF_ENTITIES, [])),
+        defaults=defaults_from_options(options),
+        apply_when_on=apply_when_on_from_options(options),
+        on_when_all_on=on_when_all_on_from_options(options),
+        motion=motion_settings_from_options(options),
+        motion_enabled=motion_enabled_from_options(options),
+        wakeup=wakeup_settings_from_options(options),
     )
 
 
-def _members(entry: ConfigEntry, *, hidden_only: bool = False) -> set[str]:
-    """Member lights of all groups (only of groups that hide them, if hidden_only)."""
+def _members(entries: list[ConfigEntry], *, hidden_only: bool = False) -> set[str]:
+    """Member lights of the groups (only of groups that hide them, if hidden_only)."""
     return {
         entity_id
-        for subentry in group_subentries(entry).values()
-        if not hidden_only or subentry.data.get(CONF_HIDE_MEMBERS)
+        for entry in entries
+        if not hidden_only or entry.options.get(CONF_HIDE_MEMBERS)
+        for entity_id in entry.options.get(CONF_ENTITIES, [])
+    }
+
+
+@callback
+def _all_members(hass: HomeAssistant) -> set[str]:
+    """Member lights of all groups, also of those not yet split off."""
+    return _members(group_entries(hass)) | {
+        entity_id
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        for subentry in legacy_subentries(entry).values()
         for entity_id in subentry.data.get(CONF_ENTITIES, [])
     }
 
 
 @callback
-def _disabled_groups(hass: HomeAssistant, entry: ConfigEntry) -> set[str]:
-    """subentry_ids of the groups whose device is disabled."""
-    return {
-        identifier
+def _device_disabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """True if the group's device is disabled."""
+    return any(
+        device.disabled_by is not None
         for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-        if device.disabled_by is not None
-        for domain, identifier in device.identifiers
-        if domain == DOMAIN
-    }
+    )
 
 
 @callback
-def _hidden_members(hass: HomeAssistant, entry: ConfigEntry) -> set[str]:
+def _group_disabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """True if the group's entry or device is disabled."""
+    return entry.disabled_by is not None or _device_disabled(hass, entry)
+
+
+@callback
+def _hidden_members(hass: HomeAssistant) -> set[str]:
     """Member lights to hide: those of enabled groups that hide their members.
 
-    While a group's device is disabled, its lights are shown again (unless
-    another enabled group hides them).
+    While a group is disabled, its lights are shown again (unless another
+    enabled group hides them).
     """
-    disabled = _disabled_groups(hass, entry)
-    return {
-        entity_id
-        for subentry_id, subentry in group_subentries(entry).items()
-        if subentry.data.get(CONF_HIDE_MEMBERS) and subentry_id not in disabled
-        for entity_id in subentry.data.get(CONF_ENTITIES, [])
-    }
+    return _members(
+        [entry for entry in group_entries(hass) if not _group_disabled(hass, entry)],
+        hidden_only=True,
+    )
 
 
 @callback
@@ -293,38 +325,107 @@ def _async_update_hidden_members(
 
 
 @callback
-def _async_create_group_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Create the devices of new groups in the area chosen when adding them.
+def _async_create_group_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Create the device of a new group in the area chosen when adding it.
 
     This runs before the entities are added, so Home Assistant already builds
-    their entity IDs with the area. Existing devices are left alone: their area
+    their entity IDs with the area. An existing device is left alone: its area
     is managed by the user from then on.
     """
     device_registry = dr.async_get(hass)
-    area_registry = ar.async_get(hass)
-    # async_get_device is deprecated from 2026.10, its successor is missing in 2025.3
-    existing = {
-        identifier
-        for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id)
-        for identifier in device.identifiers
-    }
-    for subentry_id, subentry in group_subentries(entry).items():
-        area_id = subentry.data.get(CONF_AREA)
-        if not area_id or area_registry.async_get_area(area_id) is None:
-            continue
-        if (DOMAIN, subentry_id) in existing:
-            continue
-        device = device_registry.async_get_or_create(
-            config_entry_id=entry.entry_id,
-            config_subentry_id=subentry_id,
-            identifiers={(DOMAIN, subentry_id)},
-            name=subentry.title,
-            entry_type=dr.DeviceEntryType.SERVICE,
-            manufacturer="Light Wrapper",
-            model="Light group",
+    area_id = entry.options.get(CONF_AREA)
+    if not area_id or ar.async_get(hass).async_get_area(area_id) is None:
+        return
+    if dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        return
+    device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, group_id_of(entry))},
+        name=entry.title,
+        entry_type=dr.DeviceEntryType.SERVICE,
+        manufacturer="Light Wrapper",
+        model="Light group",
+    )
+    device_registry.async_update_device(device.id, area_id=area_id)
+    _LOGGER.debug("Created the device of group %s in area %s", entry.title, area_id)
+
+
+@callback
+def _async_move_device(
+    hass: HomeAssistant, device_id: str, old_entry_id: str, subentry_id: str, entry_id: str
+) -> None:
+    """Move a device from a subentry to another config entry."""
+    registry = dr.async_get(hass)
+    # A device belongs to a single entry from 2026.10; before, one adds and removes
+    if "new_config_entry_id" in inspect.signature(registry.async_update_device).parameters:
+        registry.async_update_device(
+            device_id, new_config_entry_id=entry_id, new_config_subentry_id=None
         )
-        device_registry.async_update_device(device.id, area_id=area_id)
-        _LOGGER.debug("Created the device of group %s in area %s", subentry.title, area_id)
+        return
+    registry.async_update_device(
+        device_id,
+        add_config_entry_id=entry_id,
+        remove_config_entry_id=old_entry_id,
+        remove_config_subentry_id=subentry_id,
+    )
+
+
+@callback
+def _async_adopt_group(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Take over entities and device of a group from the "Light groups" entry.
+
+    Entity IDs, names, areas and history stay, as the unique_ids do not change.
+    """
+    group_id = group_id_of(entry)
+    for legacy in hass.config_entries.async_entries(DOMAIN):
+        if group_id not in legacy_subentries(legacy):
+            continue
+        _LOGGER.debug("Taking over group %s from %s", entry.title, legacy.title)
+        entity_registry = er.async_get(hass)
+        # Entities first: moving the device removes entities left behind
+        for entity in er.async_entries_for_config_entry(entity_registry, legacy.entry_id):
+            if entity.config_subentry_id == group_id:
+                entity_registry.async_update_entity(
+                    entity.entity_id, config_entry_id=entry.entry_id, config_subentry_id=None
+                )
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), legacy.entry_id):
+            if (DOMAIN, group_id) in device.identifiers:
+                _async_move_device(hass, device.id, legacy.entry_id, group_id, entry.entry_id)
+        hass.config_entries.async_remove_subentry(legacy, group_id)
+        if not legacy_subentries(legacy):
+            _async_remove_legacy(hass, legacy)
+
+
+@callback
+def _async_remove_legacy(hass: HomeAssistant, legacy: ConfigEntry) -> None:
+    _LOGGER.debug("Removing the entry %s, all groups have their own entry", legacy.title)
+    hass.async_create_task(hass.config_entries.async_remove(legacy.entry_id))
+
+
+@callback
+def _async_split_groups(hass: HomeAssistant, legacy: ConfigEntry) -> None:
+    """Create an entry for each group of the "Light groups" entry.
+
+    The new entry takes over entities and device in its setup, so an
+    interrupted migration continues on the next start.
+    """
+    subentries = legacy_subentries(legacy)
+    if not subentries:
+        _async_remove_legacy(hass, legacy)
+    for subentry_id, subentry in subentries.items():
+        _LOGGER.debug("Creating an entry for group %s", subentry.title)
+        hass.async_create_task(
+            hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_IMPORT},
+                data={
+                    CONF_ENTRY_TYPE: ENTRY_TYPE_GROUP,
+                    CONF_GROUP_ID: subentry_id,
+                    IMPORT_TITLE: subentry.title,
+                    IMPORT_OPTIONS: dict(subentry.data),
+                },
+            )
+        )
 
 
 @callback
@@ -336,7 +437,7 @@ def _async_migrate_illuminance(hass: HomeAssistant, entry: ConfigEntry) -> None:
     setting is dropped; a sensor in the room stays the indoor sensor.
     """
     registry = er.async_get(hass)
-    for subentry_id, subentry in group_subentries(entry).items():
+    for subentry_id, subentry in legacy_subentries(entry).items():
         data = dict(subentry.data)
         if LEGACY_ILLUMINANCE_IN_ROOM not in data and LEGACY_ILLUMINANCE_OFF not in data:
             continue
@@ -372,25 +473,22 @@ def _async_migrate_illuminance(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _structure(entry: ConfigEntry) -> Hashable:
     """Everything that requires a reload when it changes.
 
-    That is: which groups exist, their names and lights, which defaults are
-    enabled (the number entities depend on that), which sensors and covers
-    the motion control uses (its entities and listeners depend on that) and
-    the alarm sensor of the wake-up light.
-    Pure value changes are not part of it.
+    That is: a group's name and lights, which defaults are enabled (the number
+    entities depend on that), which sensors and covers the motion control uses
+    (its entities and listeners depend on that) and the alarm sensor of the
+    wake-up light. Pure value changes are not part of it.
     """
+    options = entry.options
+    if is_global(entry):
+        return frozenset(defaults_from_options(options))
+    motion = motion_settings_from_options(options)
+    wakeup = wakeup_settings_from_options(options)
     return (
-        frozenset(defaults_from_options(entry.options)),
-        tuple(
-            (
-                subentry_id,
-                subentry.title,
-                tuple(subentry.data.get(CONF_ENTITIES, [])),
-                frozenset(defaults_from_options(subentry.data)),
-                (motion.structure() if (motion := motion_settings_from_options(subentry.data)) else None),
-                (wakeup.structure() if (wakeup := wakeup_settings_from_options(subentry.data)) else None),
-            )
-            for subentry_id, subentry in group_subentries(entry).items()
-        ),
+        entry.title,
+        tuple(options.get(CONF_ENTITIES, [])),
+        frozenset(defaults_from_options(options)),
+        motion.structure() if motion else None,
+        wakeup.structure() if wakeup else None,
     )
 
 
@@ -422,24 +520,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry) -> bool:
     """Set up the config entry."""
-    if not is_global(entry):
-        # Before the update listener is registered, so it does not reload
+    if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_GROUPS:
         _async_migrate_illuminance(hass, entry)
+        _async_split_groups(hass, entry)
+        return True
+    group = is_group(entry)
     entry.runtime_data = LightWrapperRuntime(
         global_settings=LightWrapperData(entities=[], defaults=defaults_from_options(entry.options)),
-        groups={
-            subentry_id: _group_settings(subentry)
-            for subentry_id, subentry in group_subentries(entry).items()
-        },
+        groups={group_id_of(entry): _group_settings(entry.options)} if group else {},
         structure=_structure(entry),
     )
-    if not is_global(entry):
-        # Members of disabled groups are candidates so they are shown again
+    if group:
+        _async_adopt_group(hass, entry)
+        # Disabled groups are candidates so their members are shown again
         _async_update_hidden_members(
-            hass, _hidden_members(hass, entry), _members(entry, hidden_only=True)
+            hass, _hidden_members(hass), _members(group_entries(hass), hidden_only=True)
         )
-        _async_create_group_devices(hass, entry)
-        async_keep_capabilities(hass, _members(entry))
+        _async_create_group_device(hass, entry)
+        async_keep_capabilities(hass, _all_members(hass))
         entry.async_on_unload(
             hass.bus.async_listen(
                 dr.EVENT_DEVICE_REGISTRY_UPDATED, _device_listener(hass, entry)
@@ -447,7 +545,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry)
         )
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
-    if not is_global(entry):
+    if group:
         check = partial(_async_check_missing, hass, entry)
         for unsub in async_watch_missing(hass, entry, check):
             entry.async_on_unload(unsub)
@@ -456,20 +554,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry)
 
 @callback
 def _async_check_missing(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update the repair issues about missing entities."""
-    async_check_missing(hass, entry, _disabled_groups(hass, entry))
+    """Update the repair issue about missing entities."""
+    async_check_missing(
+        hass, entry, group_id_of(entry), disabled=_group_disabled(hass, entry)
+    )
 
 
 def _device_listener(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> Callable[[Event[dr.EventDeviceRegistryUpdatedData]], None]:
-    """Show or hide the members again when a group's device is disabled or enabled."""
+    """Show or hide the members again when the group's device is disabled or enabled."""
 
     @callback
     def _changed(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
         if event.data["action"] != "update" or "disabled_by" not in event.data["changes"]:
             return
-        # DeviceEntry.config_entries is deprecated, config_entry_id is missing in 2025.3
         registry = dr.async_get(hass)
         if not any(
             device.id == event.data["device_id"]
@@ -482,7 +581,7 @@ def _device_listener(
             "enabled" if event.data["changes"]["disabled_by"] else "disabled",
         )
         _async_update_hidden_members(
-            hass, _hidden_members(hass, entry), _members(entry, hidden_only=True)
+            hass, _hidden_members(hass), _members(group_entries(hass), hidden_only=True)
         )
         _async_check_missing(hass, entry)
 
@@ -494,55 +593,69 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
 
     If only values change (e.g. via the number entities or the "apply when on"
     switch), nothing is reloaded, so the light entities do not disappear briefly.
-    If a group is added, removed or renamed, its lights change, a default is
-    enabled or disabled, or the sensors or covers of the motion control change,
-    the entry is reloaded.
+    If a group is renamed, its lights change, a default is enabled or disabled,
+    or the sensors or covers of the motion control change, the entry is reloaded.
     """
     runtime = entry.runtime_data
-    if not is_global(entry):
-        # Lights that left a group (or whose group was removed) are candidates too
+    if is_group(entry):
+        # Lights that left the group are candidates too
         previous = {eid for group in runtime.groups.values() for eid in group.entities}
         _async_update_hidden_members(
-            hass, _hidden_members(hass, entry), previous | _members(entry)
+            hass, _hidden_members(hass), previous | _members(group_entries(hass))
         )
 
     if _structure(entry) != runtime.structure:
-        _LOGGER.debug("%s: groups, lights, enabled defaults motion sensors or alarm sensor changed, reloading", entry.title)
+        _LOGGER.debug("%s: name, lights, enabled defaults, motion sensors or alarm sensor changed, reloading", entry.title)
         await hass.config_entries.async_reload(entry.entry_id)
         return
     _LOGGER.debug("%s: settings changed, applying without a reload", entry.title)
 
-    runtime.global_settings.async_set_settings(
-        defaults_from_options(entry.options), DEFAULT_APPLY_WHEN_ON
-    )
-    for subentry_id, subentry in group_subentries(entry).items():
-        runtime.groups[subentry_id].async_set_settings(
-            defaults_from_options(subentry.data),
-            apply_when_on_from_options(subentry.data),
-            on_when_all_on_from_options(subentry.data),
-            motion_settings_from_options(subentry.data),
-            motion_enabled_from_options(subentry.data),
-            wakeup_settings_from_options(subentry.data),
+    if is_global(entry):
+        runtime.global_settings.async_set_settings(
+            defaults_from_options(entry.options), DEFAULT_APPLY_WHEN_ON
         )
-    if not is_global(entry):
-        # E.g. the person of the wake-up light changes without a reload
-        _async_check_missing(hass, entry)
+        return
+    runtime.groups[group_id_of(entry)].async_set_settings(
+        defaults_from_options(entry.options),
+        apply_when_on_from_options(entry.options),
+        on_when_all_on_from_options(entry.options),
+        motion_settings_from_options(entry.options),
+        motion_enabled_from_options(entry.options),
+        wakeup_settings_from_options(entry.options),
+    )
+    # E.g. the person of the wake-up light changes without a reload
+    _async_check_missing(hass, entry)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Show the member lights again when the groups entry is deleted."""
-    if not is_global(entry):
-        async_delete_missing_issues(hass)
-        _async_update_hidden_members(hass, set(), _members(entry))
+    """Show the member lights again and drop the repair issue of a deleted group."""
+    if is_group(entry):
+        async_delete_missing_issue(hass, group_id_of(entry))
+        _async_update_hidden_members(hass, _hidden_members(hass), _members([entry]))
+        return
+    # A "Light groups" entry deleted before it was split up
+    _async_update_hidden_members(
+        hass,
+        _hidden_members(hass),
+        {
+            entity_id
+            for subentry in legacy_subentries(entry).values()
+            for entity_id in subentry.data.get(CONF_ENTITIES, [])
+        },
+    )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry) -> bool:
     """Unload the config entry."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     # Not on a reload, which would forget that the user ignored an issue
-    if not is_global(entry) and entry.disabled_by is not None:
-        async_delete_missing_issues(hass)
-    return await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
+    if unloaded and is_group(entry) and entry.disabled_by is not None:
+        async_delete_missing_issue(hass, group_id_of(entry))
+        _async_update_hidden_members(hass, _hidden_members(hass), _members([entry]))
+    return unloaded
 
 
 def _platforms(entry: ConfigEntry) -> list[Platform]:
-    return GLOBAL_PLATFORMS if is_global(entry) else PLATFORMS
+    if is_global(entry):
+        return GLOBAL_PLATFORMS
+    return PLATFORMS if is_group(entry) else []

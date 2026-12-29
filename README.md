@@ -31,22 +31,21 @@ Existing HACS installations are moved to the Marketplace automatically when upda
 
 [![Set up the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=light_wrapper)
 
-4. Click the button (or **Settings → Devices & services → Integrations → Add integration → Light Wrapper**).
-   Two entries are created right away, without further questions: **Global settings** and **Light groups**.
+4. Click the button (or **Settings → Devices & services → Integrations → Add integration → Light Wrapper**) and enter a name, the lights and (optionally) an area and defaults. This adds the first light group; the **Global settings** entry is created along with it.
 
-**Add light groups**
+**Add more light groups**
 
 [![Open the integration](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=light_wrapper)
 
-5. On the integration page (**Devices & services → Light Wrapper**), use **Add light group** on the **Light groups** entry and enter a name, the lights and (optionally) an area and defaults.
+5. On the integration page (**Devices & services → Light Wrapper**), use **Add light group**.
    The area is assigned to the group's device when it is created, so the entity IDs are built with the area right away (e.g. `light.kitchen_ceiling`). Later you change the area on the device itself.
 
-The integration page is organized like this:
+The integration page lists one entry per light group and the global settings:
 
-* **Global settings**: use **Configure** (gear icon) to change the default transitions for all groups.
-* **Light groups**: lists the light groups below it. Each has its own device and can be edited there (name, lights, defaults) or deleted. Deleting a group also removes its device and entities.
+* **A light group**: use **Configure** (gear icon) to change its name, lights and defaults. Each group has its own device. Deleting the entry also removes its device and entities.
+* **Global settings**: use **Configure** to change the default transitions for all groups. This entry exists only once; if you delete it, it is created again when you add the next group.
 
-Each entry exists only once. The entry names follow the system language at the time they are created and can be renamed. If you delete one of them, **Add entry** on the integration page creates it again.
+**Upgrading from 0.19 or older:** the light groups used to be listed below one **Light groups** entry. On the first start, each gets its own entry and the old one is removed. Entity IDs, names, areas and history stay. Going back to an older version afterwards is only possible by restoring a backup, so make one before updating.
 
 **Updates**
 
@@ -84,7 +83,7 @@ Each light group gets a device with:
 
 Entity IDs depend on the system language of Home Assistant; shown here for English.
 
-With the number entities you can change the values from a dashboard or an automation, for example cool and bright during the day, warm and dimmed in the evening. The defaults are enabled or disabled in the group's edit dialog with the "Use …" toggles; the value itself is set there with a slider.
+With the number entities you can change the values from a dashboard or an automation, for example cool and bright during the day, warm and dimmed in the evening. The defaults are enabled or disabled in the group's edit dialog (**Configure**) with the "Use …" toggles; the value itself is set there with a slider.
 
 The range of the default color temperature is the **common range** of all lights with color temperature. With one lamp at 2200–6500 K and another at 2700–5000 K, it goes from 2700 to 5000 K, so every value works for all lamps. Further rules:
 
@@ -168,14 +167,14 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 * Brightness, color temperature and colors are the average of the members that are on.
 * Supported color modes and features are the union of all members. The current color mode is the most common one among the members that are on.
 * The `entity_id` attribute lists the members, as with regular groups.
-* With **"Hide members"** (in the group's edit dialog, off by default), the group's lights are hidden in the UI, like with group helpers. They are shown again when the setting is turned off, when a light is removed from the group, or when the group or the **Light groups** entry is deleted. Lights you hid yourself stay hidden.
-* **Disabling a group:** Home Assistant offers "Disable" only for the two entries, not for single light groups. To disable a group, disable its device instead (open the device → ⋮ → **Disable**); this disables all of the group's entities. While the device is disabled, the group's lights are shown again (unless another enabled group hides them), and they are hidden again once it is enabled.
+* With **"Hide members"** (in the group's edit dialog, off by default), the group's lights are hidden in the UI, like with group helpers. They are shown again when the setting is turned off, when a light is removed from the group, or when the group is deleted or disabled. Lights you hid yourself stay hidden.
+* **Disabling a group:** use ⋮ → **Disable** on the group's entry (or on its device); this disables all of the group's entities. While it is disabled, the group's lights are shown again (unless another enabled group hides them), and they are hidden again once it is enabled.
 * **"Icon when on"** and **"Icon when off"** (in the group's edit dialog, optional) set the group light's icon for each state; the off icon is also used while the state is unknown. If one is not set, the default icon `mdi:lightbulb-group` is used. An icon you set on the entity itself takes precedence.
 * The group's active defaults are also shown as attributes of the light entity (`default_brightness_pct`, `default_color_temp_kelvin`, `default_transition_on`, `default_transition_off`). Global transitions do not appear there.
 
 ## Missing entities
 
-If a light, sensor, cover or person set in a group is deleted, renamed or disabled, an issue appears under **Settings → Repairs**, one per group, naming the group and its area and listing those entities, with a link to the integration's page. Edit the group or restore the entities; the issue then disappears by itself. Entities that are only unavailable (for example a light switched off at the wall) are not reported, and neither are groups whose device is disabled.
+If a light, sensor, cover or person set in a group is deleted, renamed or disabled, an issue appears under **Settings → Repairs**, one per group, naming the group and its area and listing those entities, with a link to the group's entry. Edit the group or restore the entities; the issue then disappears by itself. Entities that are only unavailable (for example a light switched off at the wall) are not reported, and neither are disabled groups.
 
 ## Debug logging
 

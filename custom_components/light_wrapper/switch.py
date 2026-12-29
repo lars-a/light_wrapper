@@ -29,13 +29,13 @@ async def async_setup_entry(
 
     Motion control only with motion sensors, wake-up light only with an alarm sensor.
     """
-    for subentry_id, data in entry.runtime_data.groups.items():
-        switches: list[LightWrapperSettingEntity] = [ApplyWhenOnSwitch(entry, subentry_id)]
+    for group_id, data in entry.runtime_data.groups.items():
+        switches: list[LightWrapperSettingEntity] = [ApplyWhenOnSwitch(entry, group_id)]
         if data.motion is not None:
-            switches.append(MotionEnabledSwitch(entry, subentry_id))
+            switches.append(MotionEnabledSwitch(entry, group_id))
         if data.wakeup is not None:
-            switches.append(WakeupEnabledSwitch(entry, subentry_id))
-        async_add_entities(switches, config_subentry_id=subentry_id)
+            switches.append(WakeupEnabledSwitch(entry, group_id))
+        async_add_entities(switches)
 
 
 class ApplyWhenOnSwitch(LightWrapperSettingEntity, SwitchEntity):

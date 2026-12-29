@@ -11,7 +11,6 @@ from homeassistant.core import HomeAssistant
 from custom_components.light_wrapper.const import (
     CONF_ICON_OFF,
     CONF_ICON_ON,
-    SUBENTRY_TYPE_GROUP,
 )
 
 from .conftest import (
@@ -69,12 +68,9 @@ async def test_icons_in_edit_dialog(hass: HomeAssistant) -> None:
     entry = await setup_wrapper(hass, [LIGHT])
 
     async def _reconfigure(user_input: dict[str, Any]) -> dict[str, Any]:
-        result = await hass.config_entries.subentries.async_init(
-            (entry.entry_id, SUBENTRY_TYPE_GROUP),
-            context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
-        )
+        result = await hass.config_entries.options.async_init(entry.entry_id)
         suggested = suggested_values(result)
-        await hass.config_entries.subentries.async_configure(
+        await hass.config_entries.options.async_configure(
             result["flow_id"], form_input(user_input)
         )
         await hass.async_block_till_done()
@@ -101,13 +97,12 @@ async def test_icon_fields_follow_the_lights(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
     entry = await setup_wrapper(hass, [LIGHT])
 
-    for context in (
-        {"source": config_entries.SOURCE_USER},
-        {"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
+    for result in (
+        await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        ),
+        await hass.config_entries.options.async_init(entry.entry_id),
     ):
-        result = await hass.config_entries.subentries.async_init(
-            (entry.entry_id, SUBENTRY_TYPE_GROUP), context=context
-        )
         keys = list(form_fields(result))
         position = keys.index(CONF_ENTITIES)
         assert keys[position + 1 : position + 3] == [CONF_ICON_ON, CONF_ICON_OFF]

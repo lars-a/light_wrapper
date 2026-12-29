@@ -7,27 +7,31 @@ DOMAIN = "light_wrapper"
 # Action to change a group's defaults, targeting its light entity
 SERVICE_SET_DEFAULTS = "set_defaults"
 
-# There are exactly two config entries, both created automatically:
-# - "Global settings": its options are the global settings (default transitions)
-# - "Light groups": each light group is a subentry of it
-# The type is stored in entry.data and also used as the entry's unique_id.
+# Config entries, their type is stored in entry.data:
+# - "Global settings": exactly one (unique_id = its type), its options are the
+#   global settings (default transitions)
+# - one per light group, its options are the group's settings
+# - "Light groups" (up to 0.19): held the groups as subentries; it is split into
+#   one entry per group and then removed
 CONF_ENTRY_TYPE = "entry_type"
 ENTRY_TYPE_GLOBAL = "global"
+ENTRY_TYPE_GROUP = "group"
 ENTRY_TYPE_GROUPS = "groups"
-ENTRY_TYPES = (ENTRY_TYPE_GROUPS, ENTRY_TYPE_GLOBAL)
+# Key of a group taken over from the "Light groups" entry (its subentry_id); its
+# unique_ids and device identifier are based on it. New groups use the entry_id.
+CONF_GROUP_ID = "group_id"
 # Keys in the data of an import flow (besides CONF_ENTRY_TYPE)
 IMPORT_TITLE = "title"
 IMPORT_OPTIONS = "options"
 SUBENTRY_TYPE_GROUP = "light_group"
 
-# Entry titles are not translated by Home Assistant, so they are picked once
-# from the system language when the entries are created.
+# Entry titles are not translated by Home Assistant, so the title is picked once
+# from the system language when the entry is created.
 ENTRY_TITLES = {
     ENTRY_TYPE_GLOBAL: {"de": "Globale Einstellungen", "en": "Global settings"},
-    ENTRY_TYPE_GROUPS: {"de": "Lichtgruppen", "en": "Light groups"},
 }
 
-# Setting keys (global ones in entry.options, groups in subentry.data)
+# Setting keys (stored in entry.options)
 CONF_DEFAULT_BRIGHTNESS = "default_brightness_pct"
 CONF_DEFAULT_COLOR_TEMP = "default_color_temp_kelvin"
 CONF_DEFAULT_TRANSITION_ON = "default_transition_on"
@@ -65,7 +69,7 @@ RESEND_COLOR_TEMP_TOLERANCE = 50
 CONF_AREA = "area_id"
 
 # Motion control: the group turns on on motion (if it is dark enough) and off
-# after a delay without motion. All keys live in subentry.data; they are
+# after a delay without motion. All keys live in entry.options; they are
 # collected in a section of the group dialog.
 CONF_MOTION_SECTION = "motion"
 # The other sections of the group dialog
@@ -131,7 +135,7 @@ FALLBACK_TRANSITION = 0.5
 
 # Wake-up light: before an alarm (timestamp sensor) the group slowly brightens
 # from a start to an end brightness and color temperature. All keys live in
-# subentry.data; they are collected in a section of the group dialog.
+# entry.options; they are collected in a section of the group dialog.
 CONF_WAKEUP_SECTION = "wakeup"
 CONF_WAKEUP_ALARM_SENSOR = "wakeup_alarm_sensor"
 # Optional (minutes, only stored when > 0): once a wake-up has started, a new

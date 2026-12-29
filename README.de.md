@@ -31,22 +31,21 @@ Bestehende HACS-Installationen werden beim Update auf 2026.11 automatisch in den
 
 [![Integration einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=light_wrapper)
 
-4. Auf die Schaltfläche klicken (oder **Einstellungen → Geräte & Dienste → Integrationen → Integration hinzufügen → Light Wrapper**).
-   Es werden sofort zwei Einträge angelegt, ohne weitere Fragen: **Globale Einstellungen** und **Lichtgruppen**.
+4. Auf die Schaltfläche klicken (oder **Einstellungen → Geräte & Dienste → Integrationen → Integration hinzufügen → Light Wrapper**) und Namen, Lichter und (optional) Bereich und Standardwerte eingeben. Damit ist die erste Lichtgruppe angelegt; der Eintrag **Globale Einstellungen** entsteht dabei mit.
 
-**Lichtgruppen anlegen**
+**Weitere Lichtgruppen anlegen**
 
 [![Integration öffnen](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=light_wrapper)
 
-5. Auf der Seite der Integration (**Geräte & Dienste → Light Wrapper**) am Eintrag **Lichtgruppen** über **Lichtgruppe hinzufügen** Namen, Lichter und (optional) Bereich und Standardwerte eingeben.
+5. Auf der Seite der Integration (**Geräte & Dienste → Light Wrapper**) **Lichtgruppe hinzufügen** wählen.
    Der Bereich wird dem Gerät der Gruppe beim Anlegen zugewiesen. So entstehen die Entity-IDs gleich mit dem Bereich (z. B. `light.kuche_deckenlicht`). Später änderst du den Bereich direkt am Gerät.
 
-Die Seite der Integration ist so aufgebaut:
+Die Seite der Integration zeigt je Lichtgruppe einen Eintrag und die globalen Einstellungen:
 
-* **Globale Einstellungen**: Über **Konfigurieren** (Zahnrad) stellst du die Standard-Übergangszeiten für alle Gruppen ein.
-* **Lichtgruppen**: Darunter stehen die Lichtgruppen. Jede hat ein eigenes Gerät und lässt sich dort bearbeiten (Name, Lichter, Standardwerte) oder löschen. Beim Löschen verschwinden auch ihr Gerät und ihre Entitäten.
+* **Eine Lichtgruppe**: Über **Konfigurieren** (Zahnrad) änderst du Name, Lichter und Standardwerte. Jede Gruppe hat ein eigenes Gerät. Beim Löschen des Eintrags verschwinden auch ihr Gerät und ihre Entitäten.
+* **Globale Einstellungen**: Über **Konfigurieren** stellst du die Standard-Übergangszeiten für alle Gruppen ein. Diesen Eintrag gibt es nur einmal; löschst du ihn, entsteht er beim Anlegen der nächsten Gruppe neu.
 
-Beide Einträge gibt es nur einmal. Ihre Namen richten sich beim Anlegen nach der Systemsprache und lassen sich umbenennen. Löschst du einen davon, legt **Eintrag hinzufügen** auf der Seite der Integration ihn neu an.
+**Update von 0.19 oder älter:** Die Lichtgruppen standen bisher unter einem Eintrag **Lichtgruppen**. Beim ersten Start bekommt jede ihren eigenen Eintrag, der alte wird entfernt. Entity-IDs, Namen, Bereiche und Verlauf bleiben erhalten. Zurück auf eine ältere Version geht es danach nur über eine Sicherung; lege deshalb vor dem Update eine an.
 
 **Updates**
 
@@ -168,14 +167,14 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 * Helligkeit, Farbtemperatur und Farben sind der Mittelwert der eingeschalteten Mitglieder.
 * Unterstützte Farbmodi und Features sind die Vereinigung aller Mitglieder. Als aktueller Farbmodus gilt der häufigste unter den eingeschalteten Mitgliedern.
 * Das Attribut `entity_id` listet die Mitglieder, wie bei normalen Gruppen.
-* Mit **„Mitglieder ausblenden“** (im Bearbeiten-Dialog der Gruppe, standardmäßig aus) werden die Lichter der Gruppe in der Oberfläche ausgeblendet, wie bei Gruppen-Helfern. Sie werden wieder eingeblendet, wenn die Einstellung abgeschaltet, ein Licht aus der Gruppe entfernt oder die Gruppe bzw. der Eintrag **Lichtgruppen** gelöscht wird. Selbst ausgeblendete Lichter bleiben ausgeblendet.
-* **Gruppe deaktivieren:** Home Assistant bietet „Deaktivieren“ nur für die beiden Einträge an, nicht für einzelne Lichtgruppen. Um eine Gruppe zu deaktivieren, deaktiviere stattdessen ihr Gerät (Gerät öffnen → ⋮ → **Deaktivieren**); damit sind alle Entitäten der Gruppe deaktiviert. Solange das Gerät deaktiviert ist, werden die Lichter der Gruppe wieder eingeblendet (außer eine andere aktive Gruppe blendet sie aus) und nach dem Aktivieren wieder ausgeblendet.
+* Mit **„Mitglieder ausblenden“** (im Bearbeiten-Dialog der Gruppe, standardmäßig aus) werden die Lichter der Gruppe in der Oberfläche ausgeblendet, wie bei Gruppen-Helfern. Sie werden wieder eingeblendet, wenn die Einstellung abgeschaltet, ein Licht aus der Gruppe entfernt oder die Gruppe gelöscht oder deaktiviert wird. Selbst ausgeblendete Lichter bleiben ausgeblendet.
+* **Gruppe deaktivieren:** Wähle ⋮ → **Deaktivieren** am Eintrag der Gruppe (oder an ihrem Gerät); damit sind alle Entitäten der Gruppe deaktiviert. Solange sie deaktiviert ist, werden die Lichter der Gruppe wieder eingeblendet (außer eine andere aktive Gruppe blendet sie aus) und nach dem Aktivieren wieder ausgeblendet.
 * **„Icon wenn an“** und **„Icon wenn aus“** (im Bearbeiten-Dialog der Gruppe, optional) legen das Icon der Gruppen-Lichtentität je Zustand fest; das Icon für aus gilt auch, solange der Zustand unbekannt ist. Ist eins nicht gesetzt, gilt das Standard-Icon `mdi:lightbulb-group`. Ein direkt an der Entität eingestelltes Icon hat Vorrang.
 * Aktive Standardwerte der Gruppe stehen zusätzlich als Attribute an der Lichtentität (`default_brightness_pct`, `default_color_temp_kelvin`, `default_transition_on`, `default_transition_off`). Globale Übergangszeiten erscheinen dort nicht.
 
 ## Fehlende Entitäten
 
-Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt ist, gelöscht, umbenannt oder deaktiviert, erscheint unter **Einstellungen → Reparaturen** eine Meldung, je Gruppe eine, mit Name und Bereich der Gruppe und diesen Entitäten sowie einem Link zur Seite der Integration. Bearbeite die Gruppe oder stelle die Entitäten wieder her; die Meldung verschwindet dann von selbst. Entitäten, die nur nicht verfügbar sind (z. B. ein am Wandschalter ausgeschaltetes Licht), werden nicht gemeldet, ebenso wenig Gruppen, deren Gerät deaktiviert ist.
+Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt ist, gelöscht, umbenannt oder deaktiviert, erscheint unter **Einstellungen → Reparaturen** eine Meldung, je Gruppe eine, mit Name und Bereich der Gruppe und diesen Entitäten sowie einem Link zum Eintrag der Gruppe. Bearbeite die Gruppe oder stelle die Entitäten wieder her; die Meldung verschwindet dann von selbst. Entitäten, die nur nicht verfügbar sind (z. B. ein am Wandschalter ausgeschaltetes Licht), werden nicht gemeldet, ebenso wenig deaktivierte Gruppen.
 
 ## Debug-Protokollierung
 

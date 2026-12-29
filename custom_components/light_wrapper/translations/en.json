@@ -1,13 +1,123 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Add light group"
+    },
     "step": {
       "user": {
-        "title": "Set up Light Wrapper",
-        "description": "Creates the “Global settings” and “Light groups” entries. Afterwards, add light groups on the “Light groups” entry via “Add light group”."
+        "title": "Add light group",
+        "description": "Combines several lights into one light entity. Optional defaults are used when the light is turned on without brightness or color.",
+        "data": {
+          "name": "Name",
+          "area_id": "Area"
+        },
+        "data_description": {
+          "area_id": "Area of the new device. The entity IDs are then built with the area. Change the area on the device later."
+        },
+        "sections": {
+          "lights": {
+            "name": "Lights",
+            "description": "The group's lights, its icons and when the group counts as on.",
+            "data": {
+              "entities": "Lights",
+              "icon_on": "Icon when on",
+              "icon_off": "Icon when off",
+              "on_when_all_on": "On only when all lights are on",
+              "hide_members": "Hide members"
+            },
+            "data_description": {
+              "icon_on": "Optional. Empty: default icon (mdi:lightbulb-group).",
+              "icon_off": "Optional. Empty: default icon (mdi:lightbulb-group). Also used while the state is unknown.",
+              "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
+              "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
+            }
+          },
+          "defaults": {
+            "name": "Defaults",
+            "description": "Optional defaults used when turning on without a brightness or color, and the group's own transitions.",
+            "data": {
+              "use_default_brightness": "Use default brightness",
+              "default_brightness_pct": "Default brightness",
+              "use_default_color_temp": "Use default color temperature",
+              "default_color_temp_kelvin": "Default color temperature",
+              "use_default_transition_on": "Use own transition when turning on",
+              "default_transition_on": "Transition when turning on",
+              "use_default_transition_off": "Use own transition when turning off",
+              "default_transition_off": "Transition when turning off",
+              "apply_defaults_when_on": "Apply defaults when already on"
+            },
+            "data_description": {
+              "default_brightness_pct": "Used when the light is turned on without a brightness.",
+              "default_color_temp_kelvin": "Used when the light is turned on without a color; only sent to lights that support color temperature.",
+              "use_default_transition_on": "Off: the global transition applies, if one is set.",
+              "default_transition_on": "Used when turning on without a transition; only sent to lights that support transitions.",
+              "use_default_transition_off": "Off: the global transition applies, if one is set.",
+              "default_transition_off": "Used when turning off without a transition; only sent to lights that support transitions.",
+              "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on."
+            }
+          },
+          "motion": {
+            "name": "Motion control",
+            "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+            "data": {
+              "motion_sensors": "Motion / presence sensors",
+              "motion_off_delay": "Off delay",
+              "illuminance_sensor": "Illuminance sensor in the room",
+              "illuminance_on": "Turn on below (room)",
+              "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
+              "outdoor_illuminance_on": "Turn on below (outdoor)",
+              "outdoor_illuminance_off": "Turn off above (outdoor)",
+              "covers": "Covers",
+              "cover_min_position": "Covers open at least"
+            },
+            "data_description": {
+              "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
+              "motion_off_delay": "Turns off this long after the last motion.",
+              "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
+              "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
+              "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
+              "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
+              "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
+              "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
+              "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
+            }
+          },
+          "wakeup": {
+            "name": "Wake-up light",
+            "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
+            "data": {
+              "wakeup_alarm_sensor": "Alarm sensor",
+              "wakeup_restart_jump": "Restart on a jump of",
+              "wakeup_person": "Person at home",
+              "wakeup_duration": "Duration",
+              "wakeup_brightness_start": "Start brightness",
+              "wakeup_brightness_end": "End brightness",
+              "wakeup_color_temp_start": "Start color temperature",
+              "wakeup_color_temp_end": "End color temperature"
+            },
+            "data_description": {
+              "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
+              "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
+              "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
+              "wakeup_duration": "How long before the alarm the wake-up light begins.",
+              "wakeup_brightness_start": "Brightness at the beginning.",
+              "wakeup_brightness_end": "Brightness at the alarm time.",
+              "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
+              "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
+            }
+          }
+        }
       }
     },
+    "error": {
+      "no_entities": "Please select at least one light.",
+      "motion_sensor_required": "The illuminance sensors and covers need at least one motion sensor.",
+      "illuminance_thresholds": "\"Turn off above (outdoor)\" must be greater than \"Turn on below (outdoor)\".",
+      "wakeup_sensor_required": "A person requires an alarm sensor.",
+      "covers_need_outdoor_sensor": "Covers only affect the outdoor sensor. Please select an outdoor illuminance sensor."
+    },
     "abort": {
-      "already_configured": "Light Wrapper is already set up. Add light groups on the “Light groups” entry via “Add light group”."
+      "already_configured": "Already set up."
     }
   },
   "options": {
@@ -25,230 +135,113 @@
           "default_transition_on": "Used when turning on without a transition; only sent to lights that support transitions.",
           "default_transition_off": "Used when turning off without a transition; only sent to lights that support transitions."
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "light_group": {
-      "entry_type": "Light group",
-      "initiate_flow": {
-        "user": "Add light group"
       },
-      "step": {
-        "user": {
-          "title": "Add light group",
-          "description": "Combines several lights into one light entity. Optional defaults are used when the light is turned on without brightness or color.",
-          "data": {
-            "name": "Name",
-            "area_id": "Area"
-          },
-          "data_description": {
-            "area_id": "Area of the new device. The entity IDs are then built with the area. Change the area on the device later."
-          },
-          "sections": {
-            "lights": {
-              "name": "Lights",
-              "description": "The group's lights, its icons and when the group counts as on.",
-              "data": {
-                "entities": "Lights",
-                "icon_on": "Icon when on",
-                "icon_off": "Icon when off",
-                "on_when_all_on": "On only when all lights are on",
-                "hide_members": "Hide members"
-              },
-              "data_description": {
-                "icon_on": "Optional. Empty: default icon (mdi:lightbulb-group).",
-                "icon_off": "Optional. Empty: default icon (mdi:lightbulb-group). Also used while the state is unknown.",
-                "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
-                "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
-              }
-            },
-            "defaults": {
-              "name": "Defaults",
-              "description": "Optional defaults used when turning on without a brightness or color, and the group's own transitions.",
-              "data": {
-                "use_default_brightness": "Use default brightness",
-                "default_brightness_pct": "Default brightness",
-                "use_default_color_temp": "Use default color temperature",
-                "default_color_temp_kelvin": "Default color temperature",
-                "use_default_transition_on": "Use own transition when turning on",
-                "default_transition_on": "Transition when turning on",
-                "use_default_transition_off": "Use own transition when turning off",
-                "default_transition_off": "Transition when turning off",
-                "apply_defaults_when_on": "Apply defaults when already on"
-              },
-              "data_description": {
-                "default_brightness_pct": "Used when the light is turned on without a brightness.",
-                "default_color_temp_kelvin": "Used when the light is turned on without a color; only sent to lights that support color temperature.",
-                "use_default_transition_on": "Off: the global transition applies, if one is set.",
-                "default_transition_on": "Used when turning on without a transition; only sent to lights that support transitions.",
-                "use_default_transition_off": "Off: the global transition applies, if one is set.",
-                "default_transition_off": "Used when turning off without a transition; only sent to lights that support transitions.",
-                "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on."
-              }
-            },
-            "motion": {
-              "name": "Motion control",
-              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
-              "data": {
-                "motion_sensors": "Motion / presence sensors",
-                "motion_off_delay": "Off delay",
-                "illuminance_sensor": "Illuminance sensor in the room",
-                "illuminance_on": "Turn on below (room)",
-                "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
-                "outdoor_illuminance_on": "Turn on below (outdoor)",
-                "outdoor_illuminance_off": "Turn off above (outdoor)",
-                "covers": "Covers",
-                "cover_min_position": "Covers open at least"
-              },
-              "data_description": {
-                "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
-                "motion_off_delay": "Turns off this long after the last motion.",
-                "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
-                "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
-                "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
-                "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
-                "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
-                "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
-                "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
-              }
-            },
-            "wakeup": {
-              "name": "Wake-up light",
-              "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
-              "data": {
-                "wakeup_alarm_sensor": "Alarm sensor",
-                "wakeup_restart_jump": "Restart on a jump of",
-                "wakeup_person": "Person at home",
-                "wakeup_duration": "Duration",
-                "wakeup_brightness_start": "Start brightness",
-                "wakeup_brightness_end": "End brightness",
-                "wakeup_color_temp_start": "Start color temperature",
-                "wakeup_color_temp_end": "End color temperature"
-              },
-              "data_description": {
-                "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
-                "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
-                "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
-                "wakeup_duration": "How long before the alarm the wake-up light begins.",
-                "wakeup_brightness_start": "Brightness at the beginning.",
-                "wakeup_brightness_end": "Brightness at the alarm time.",
-                "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
-                "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
-              }
-            }
-          }
+      "group": {
+        "title": "Edit light group",
+        "data": {
+          "name": "Name"
         },
-        "reconfigure": {
-          "title": "Edit light group",
-          "data": {
-            "name": "Name"
+        "sections": {
+          "lights": {
+            "name": "Lights",
+            "description": "The group's lights, its icons and when the group counts as on.",
+            "data": {
+              "entities": "Lights",
+              "icon_on": "Icon when on",
+              "icon_off": "Icon when off",
+              "on_when_all_on": "On only when all lights are on",
+              "hide_members": "Hide members"
+            },
+            "data_description": {
+              "icon_on": "Optional. Empty: default icon (mdi:lightbulb-group).",
+              "icon_off": "Optional. Empty: default icon (mdi:lightbulb-group). Also used while the state is unknown.",
+              "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
+              "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
+            }
           },
-          "sections": {
-            "lights": {
-              "name": "Lights",
-              "description": "The group's lights, its icons and when the group counts as on.",
-              "data": {
-                "entities": "Lights",
-                "icon_on": "Icon when on",
-                "icon_off": "Icon when off",
-                "on_when_all_on": "On only when all lights are on",
-                "hide_members": "Hide members"
-              },
-              "data_description": {
-                "icon_on": "Optional. Empty: default icon (mdi:lightbulb-group).",
-                "icon_off": "Optional. Empty: default icon (mdi:lightbulb-group). Also used while the state is unknown.",
-                "on_when_all_on": "Off: the group is on as soon as one light is on. On: only when all lights are on (unavailable lights are not counted).",
-                "hide_members": "Hides the group's lights in the UI (like group helpers). They are shown again when this is turned off, when a light is removed from the group or when the group is deleted. Lights you hid yourself stay hidden."
-              }
+          "defaults": {
+            "name": "Defaults",
+            "description": "Optional defaults used when turning on without a brightness or color, and the group's own transitions.",
+            "data": {
+              "use_default_brightness": "Use default brightness",
+              "default_brightness_pct": "Default brightness",
+              "use_default_color_temp": "Use default color temperature",
+              "default_color_temp_kelvin": "Default color temperature",
+              "use_default_transition_on": "Use own transition when turning on",
+              "default_transition_on": "Transition when turning on",
+              "use_default_transition_off": "Use own transition when turning off",
+              "default_transition_off": "Transition when turning off",
+              "apply_defaults_when_on": "Apply defaults when already on"
             },
-            "defaults": {
-              "name": "Defaults",
-              "description": "Optional defaults used when turning on without a brightness or color, and the group's own transitions.",
-              "data": {
-                "use_default_brightness": "Use default brightness",
-                "default_brightness_pct": "Default brightness",
-                "use_default_color_temp": "Use default color temperature",
-                "default_color_temp_kelvin": "Default color temperature",
-                "use_default_transition_on": "Use own transition when turning on",
-                "default_transition_on": "Transition when turning on",
-                "use_default_transition_off": "Use own transition when turning off",
-                "default_transition_off": "Transition when turning off",
-                "apply_defaults_when_on": "Apply defaults when already on"
-              },
-              "data_description": {
-                "default_brightness_pct": "Used when the light is turned on without a brightness.",
-                "default_color_temp_kelvin": "Used when the light is turned on without a color; only sent to lights that support color temperature.",
-                "use_default_transition_on": "Off: the global transition applies, if one is set.",
-                "default_transition_on": "Used when turning on without a transition; only sent to lights that support transitions.",
-                "use_default_transition_off": "Off: the global transition applies, if one is set.",
-                "default_transition_off": "Used when turning off without a transition; only sent to lights that support transitions.",
-                "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on."
-              }
+            "data_description": {
+              "default_brightness_pct": "Used when the light is turned on without a brightness.",
+              "default_color_temp_kelvin": "Used when the light is turned on without a color; only sent to lights that support color temperature.",
+              "use_default_transition_on": "Off: the global transition applies, if one is set.",
+              "default_transition_on": "Used when turning on without a transition; only sent to lights that support transitions.",
+              "use_default_transition_off": "Off: the global transition applies, if one is set.",
+              "default_transition_off": "Used when turning off without a transition; only sent to lights that support transitions.",
+              "apply_defaults_when_on": "Turning on without parameters also applies the defaults when the group is already on."
+            }
+          },
+          "motion": {
+            "name": "Motion control",
+            "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
+            "data": {
+              "motion_sensors": "Motion / presence sensors",
+              "motion_off_delay": "Off delay",
+              "illuminance_sensor": "Illuminance sensor in the room",
+              "illuminance_on": "Turn on below (room)",
+              "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
+              "outdoor_illuminance_on": "Turn on below (outdoor)",
+              "outdoor_illuminance_off": "Turn off above (outdoor)",
+              "covers": "Covers",
+              "cover_min_position": "Covers open at least"
             },
-            "motion": {
-              "name": "Motion control",
-              "description": "Optional. Turns the group on on motion (with its defaults) when it is dark enough, and off again after the off delay without motion. With both illuminance sensors, both must be dark enough. What you turned on yourself stays on; what you turned off during motion stays off until no motion is detected anymore.",
-              "data": {
-                "motion_sensors": "Motion / presence sensors",
-                "motion_off_delay": "Off delay",
-                "illuminance_sensor": "Illuminance sensor in the room",
-                "illuminance_on": "Turn on below (room)",
-                "outdoor_illuminance_sensor": "Outdoor illuminance sensor",
-                "outdoor_illuminance_on": "Turn on below (outdoor)",
-                "outdoor_illuminance_off": "Turn off above (outdoor)",
-                "covers": "Covers",
-                "cover_min_position": "Covers open at least"
-              },
-              "data_description": {
-                "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
-                "motion_off_delay": "Turns off this long after the last motion.",
-                "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
-                "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
-                "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
-                "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
-                "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
-                "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
-                "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
-              }
+            "data_description": {
+              "motion_sensors": "Empty: no motion control. There is motion while one of the sensors reports it.",
+              "motion_off_delay": "Turns off this long after the last motion.",
+              "illuminance_sensor": "Optional. It also measures the group's own light, so it only decides about turning on.",
+              "illuminance_on": "Motion only turns the group on when the sensor in the room reports less.",
+              "outdoor_illuminance_sensor": "Optional. Decides about turning on, and during motion also turns the group off when it gets bright. Only counts while the covers are open far enough.",
+              "outdoor_illuminance_on": "Motion only turns the group on when the outdoor sensor reports less.",
+              "outdoor_illuminance_off": "If the outdoor sensor reports more, the group turns off. Must be greater than \"Turn on below (outdoor)\".",
+              "covers": "Optional, only with an outdoor sensor. If one of them is open less than set, the outdoor sensor is ignored (it counts as dark).",
+              "cover_min_position": "All covers must be open at least this far for the outdoor sensor to count. 0 %: the covers do not matter."
+            }
+          },
+          "wakeup": {
+            "name": "Wake-up light",
+            "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
+            "data": {
+              "wakeup_alarm_sensor": "Alarm sensor",
+              "wakeup_restart_jump": "Restart on a jump of",
+              "wakeup_person": "Person at home",
+              "wakeup_duration": "Duration",
+              "wakeup_brightness_start": "Start brightness",
+              "wakeup_brightness_end": "End brightness",
+              "wakeup_color_temp_start": "Start color temperature",
+              "wakeup_color_temp_end": "End color temperature"
             },
-            "wakeup": {
-              "name": "Wake-up light",
-              "description": "Optional. Brightens the group slowly before an alarm: over the duration before the alarm it goes from the start to the end brightness and color temperature and stays on afterwards. Only starts if the group is off at the beginning; turning it off stops the wake-up light.",
-              "data": {
-                "wakeup_alarm_sensor": "Alarm sensor",
-                "wakeup_restart_jump": "Restart on a jump of",
-                "wakeup_person": "Person at home",
-                "wakeup_duration": "Duration",
-                "wakeup_brightness_start": "Start brightness",
-                "wakeup_brightness_end": "End brightness",
-                "wakeup_color_temp_start": "Start color temperature",
-                "wakeup_color_temp_end": "End color temperature"
-              },
-              "data_description": {
-                "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
-                "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
-                "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
-                "wakeup_duration": "How long before the alarm the wake-up light begins.",
-                "wakeup_brightness_start": "Brightness at the beginning.",
-                "wakeup_brightness_end": "Brightness at the alarm time.",
-                "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
-                "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
-              }
+            "data_description": {
+              "wakeup_alarm_sensor": "Empty: no wake-up light. A timestamp sensor, e.g. the next alarm from the companion app.",
+              "wakeup_restart_jump": "0: every new alarm time restarts the wake-up light. Otherwise: if the alarm time moves later by less than this after the wake-up light started (snooze), it does not restart; only a bigger jump (e.g. to the next day) schedules it again.",
+              "wakeup_person": "Optional. The wake-up light only starts while this person is at home (state \"home\" or \"on\").",
+              "wakeup_duration": "How long before the alarm the wake-up light begins.",
+              "wakeup_brightness_start": "Brightness at the beginning.",
+              "wakeup_brightness_end": "Brightness at the alarm time.",
+              "wakeup_color_temp_start": "Color temperature at the beginning; only for lights that support color temperature.",
+              "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature."
             }
           }
         }
-      },
-      "error": {
-        "no_entities": "Please select at least one light.",
-        "motion_sensor_required": "The illuminance sensors and covers need at least one motion sensor.",
-        "illuminance_thresholds": "\"Turn off above (outdoor)\" must be greater than \"Turn on below (outdoor)\".",
-        "wakeup_sensor_required": "A person requires an alarm sensor.",
-        "covers_need_outdoor_sensor": "Covers only affect the outdoor sensor. Please select an outdoor illuminance sensor."
-      },
-      "abort": {
-        "reconfigure_successful": "The light group has been saved."
       }
+    },
+    "error": {
+      "no_entities": "Please select at least one light.",
+      "motion_sensor_required": "The illuminance sensors and covers need at least one motion sensor.",
+      "illuminance_thresholds": "\"Turn off above (outdoor)\" must be greater than \"Turn on below (outdoor)\".",
+      "wakeup_sensor_required": "A person requires an alarm sensor.",
+      "covers_need_outdoor_sensor": "Covers only affect the outdoor sensor. Please select an outdoor illuminance sensor."
     }
   },
   "device": {
@@ -321,7 +314,7 @@
   "issues": {
     "missing_entities": {
       "title": "Light group \"{group}\": entities are missing",
-      "description": "These entities set in the light group \"{group}\" no longer exist (deleted or renamed) or are disabled:\n\n{entities}\n\nEdit the group on the [Light groups]({link}) entry and remove or replace them, or restore the entities. This issue then disappears by itself."
+      "description": "These entities set in the light group \"{group}\" no longer exist (deleted or renamed) or are disabled:\n\n{entities}\n\nEdit the group with \"Configure\" on the entry [{group}]({link}) and remove or replace them, or restore the entities. This issue then disappears by itself."
     }
   },
   "services": {

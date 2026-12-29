@@ -8,7 +8,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.light_wrapper.const import CONF_HIDE_MEMBERS
 
-from .conftest import find_device, group_id, set_member, setup_integration, setup_wrapper
+from .conftest import find_device, group_id, set_member, setup_integration, setup_wrapper, group_by_title
 
 CT_LIGHT = "light.decke"
 DIM_LIGHT = "light.stehlampe"
@@ -35,9 +35,8 @@ async def test_members_hidden_and_shown_again(hass: HomeAssistant) -> None:
     assert _hidden_by(hass, DIM_LIGHT) is er.RegistryEntryHider.INTEGRATION
 
     # Removing a light from the group shows it again
-    subentry = entry.subentries[group_id(entry)]
-    hass.config_entries.async_update_subentry(
-        entry, subentry, data={**subentry.data, CONF_ENTITIES: [CT_LIGHT]}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_ENTITIES: [CT_LIGHT]}
     )
     await hass.async_block_till_done()
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.INTEGRATION
@@ -45,8 +44,8 @@ async def test_members_hidden_and_shown_again(hass: HomeAssistant) -> None:
 
     # Turning the setting off shows the rest again, without a reload
     runtime_before = entry.runtime_data
-    subentry = entry.subentries[group_id(entry)]
-    hass.config_entries.async_update_subentry(entry, subentry, data={CONF_ENTITIES: [CT_LIGHT]})
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_ENTITIES: [CT_LIGHT]})
     await hass.async_block_till_done()
     assert entry.runtime_data is runtime_before
     assert _hidden_by(hass, CT_LIGHT) is None
@@ -57,7 +56,7 @@ async def test_members_shown_again_when_group_removed(hass: HomeAssistant) -> No
     entry = await setup_wrapper(hass, [CT_LIGHT], **{CONF_HIDE_MEMBERS: True})
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.INTEGRATION
 
-    hass.config_entries.async_remove_subentry(entry, group_id(entry))
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert _hidden_by(hass, CT_LIGHT) is None
 
@@ -78,7 +77,7 @@ async def test_user_hidden_member_stays_hidden(hass: HomeAssistant) -> None:
     entry = await setup_wrapper(hass, [CT_LIGHT], **{CONF_HIDE_MEMBERS: True})
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.USER
 
-    hass.config_entries.async_remove_subentry(entry, group_id(entry))
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.USER
 
@@ -95,8 +94,7 @@ async def test_member_of_two_groups_stays_hidden(hass: HomeAssistant) -> None:
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.INTEGRATION
 
     # The other group does not hide it, so removing that one changes nothing
-    other = next(s for s in entry.subentries.values() if s.title == "Alle")
-    hass.config_entries.async_remove_subentry(entry, other.subentry_id)
+    await hass.config_entries.async_remove(group_by_title(hass, "Alle").entry_id)
     await hass.async_block_till_done()
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.INTEGRATION
 
@@ -142,8 +140,7 @@ async def test_member_stays_hidden_by_other_enabled_group(hass: HomeAssistant) -
             "Alle": {CONF_ENTITIES: [CT_LIGHT], CONF_HIDE_MEMBERS: True},
         },
     )
-    group = next(s for s in entry.subentries.values() if s.title == "Wohnzimmer")
-    device = find_device(hass, group.subentry_id)
+    device = find_device(hass, group_id(entry))
     dr.async_get(hass).async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
     await hass.async_block_till_done()
     assert _hidden_by(hass, CT_LIGHT) is er.RegistryEntryHider.INTEGRATION

@@ -8,21 +8,19 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.config_entries import ConfigSubentryData
-
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ENTITIES
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.light_wrapper import LightWrapperData, group_subentries
+from custom_components.light_wrapper import LightWrapperData, group_entries, group_id_of
 from custom_components.light_wrapper.config_flow import SECTION_FIELDS, _flatten, _nest
 from custom_components.light_wrapper.const import (
     CONF_ENTRY_TYPE,
     DOMAIN,
     ENTRY_TYPE_GLOBAL,
-    ENTRY_TYPE_GROUPS,
-    SUBENTRY_TYPE_GROUP,
+    ENTRY_TYPE_GROUP,
 )
 from custom_components.light_wrapper.light import LightWrapperLight
 
@@ -68,11 +66,11 @@ async def setup_integration(
     hass: HomeAssistant,
     groups: dict[str, dict[str, Any]] | None = None,
     global_options: dict[str, Any] | None = None,
-) -> tuple[MockConfigEntry, MockConfigEntry]:
-    """Load the "Global settings" and "Light groups" entries.
+) -> tuple[MockConfigEntry, MockConfigEntry | None]:
+    """Load the "Global settings" entry and one entry per light group.
 
-    groups: {name: group data}
-    Returns (global entry, groups entry).
+    groups: {name: group settings}
+    Returns (global entry, entry of the first group or None).
     """
     global_entry = MockConfigEntry(
         domain=DOMAIN,
@@ -81,24 +79,20 @@ async def setup_integration(
         data={CONF_ENTRY_TYPE: ENTRY_TYPE_GLOBAL},
         options=global_options or {},
     )
-    groups_entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Light groups",
-        unique_id=ENTRY_TYPE_GROUPS,
-        data={CONF_ENTRY_TYPE: ENTRY_TYPE_GROUPS},
-        options={},
-        subentries_data=[
-            ConfigSubentryData(
-                data=data, subentry_type=SUBENTRY_TYPE_GROUP, title=title, unique_id=None
-            )
-            for title, data in (groups or {}).items()
-        ],
-    )
-    for entry in (global_entry, groups_entry):
+    entries = [
+        MockConfigEntry(
+            domain=DOMAIN,
+            title=title,
+            data={CONF_ENTRY_TYPE: ENTRY_TYPE_GROUP},
+            options=options,
+        )
+        for title, options in (groups or {}).items()
+    ]
+    for entry in (global_entry, *entries):
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    return global_entry, groups_entry
+    return global_entry, entries[0] if entries else None
 
 
 async def setup_wrapper(
@@ -108,25 +102,30 @@ async def setup_wrapper(
     global_options: dict[str, Any] | None = None,
     **defaults: float | bool,
 ) -> MockConfigEntry:
-    """Create and load a light group 'Wohnzimmer'; returns the groups entry."""
-    _global_entry, groups_entry = await setup_integration(
+    """Create and load a light group 'Wohnzimmer'; returns its entry."""
+    _global_entry, group_entry = await setup_integration(
         hass,
         groups={"Wohnzimmer": {CONF_ENTITIES: entities, **defaults}},
         global_options=global_options,
     )
-    return groups_entry
+    return group_entry
 
 
 async def setup_global(hass: HomeAssistant, **options: float) -> MockConfigEntry:
-    """Load both entries without groups; returns the global entry."""
-    global_entry, _groups_entry = await setup_integration(hass, global_options=options)
+    """Load only the "Global settings" entry, without groups."""
+    global_entry, _group_entry = await setup_integration(hass, global_options=options)
     return global_entry
 
 
-async def setup_groups(hass: HomeAssistant) -> MockConfigEntry:
-    """Load both entries without groups; returns the groups entry."""
-    _global_entry, groups_entry = await setup_integration(hass)
-    return groups_entry
+def added_group(hass: HomeAssistant) -> ConfigEntry:
+    """The entry of the only light group."""
+    (entry,) = group_entries(hass)
+    return entry
+
+
+def group_by_title(hass: HomeAssistant, title: str) -> ConfigEntry:
+    """The entry of the light group with this name."""
+    return next(entry for entry in group_entries(hass) if entry.title == title)
 
 
 def global_entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -149,19 +148,18 @@ def find_device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
     return None
 
 
-def group_id(entry: MockConfigEntry) -> str:
-    """subentry_id of the only light group."""
-    (subentry_id,) = group_subentries(entry)
-    return subentry_id
+def group_id(entry: ConfigEntry) -> str:
+    """Key of the group in unique_ids and the device identifier."""
+    return group_id_of(entry)
 
 
-def group_data(entry: MockConfigEntry) -> dict[str, Any]:
-    """Stored data of the only light group."""
-    return dict(entry.subentries[group_id(entry)].data)
+def group_data(entry: ConfigEntry) -> dict[str, Any]:
+    """Stored settings of the light group."""
+    return dict(entry.options)
 
 
-def group_settings(entry: MockConfigEntry) -> LightWrapperData:
-    """Runtime settings of the only light group."""
+def group_settings(entry: ConfigEntry) -> LightWrapperData:
+    """Runtime settings of the light group."""
     return entry.runtime_data.groups[group_id(entry)]
 
 

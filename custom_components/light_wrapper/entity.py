@@ -11,20 +11,20 @@ from homeassistant.components.light import (
     ATTR_SUPPORTED_COLOR_MODES,
     ColorMode,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from . import LightWrapperConfigEntry, LightWrapperData
+from . import LightWrapperConfigEntry, LightWrapperData, group_id_of, is_global
 from .capabilities import member_capabilities
 from .const import DOMAIN, MAX_COLOR_TEMP_KELVIN, MIN_COLOR_TEMP_KELVIN
 
 
-def device_info(entry: ConfigEntry, subentry: ConfigSubentry | None) -> DeviceInfo:
+def device_info(entry: ConfigEntry) -> DeviceInfo:
     """Virtual device: one per light group and one for the global settings."""
-    if subentry is None:
+    if is_global(entry):
         return DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             translation_key="global",
@@ -33,8 +33,8 @@ def device_info(entry: ConfigEntry, subentry: ConfigSubentry | None) -> DeviceIn
             model="Global settings",
         )
     return DeviceInfo(
-        identifiers={(DOMAIN, subentry.subentry_id)},
-        name=subentry.title,
+        identifiers={(DOMAIN, group_id_of(entry))},
+        name=entry.title,
         entry_type=DeviceEntryType.SERVICE,
         manufacturer="Light Wrapper",
         model="Light group",
@@ -44,7 +44,7 @@ def device_info(entry: ConfigEntry, subentry: ConfigSubentry | None) -> DeviceIn
 class LightWrapperSettingEntity(Entity):
     """Base for setting entities (number, switch) of a group or of the global settings.
 
-    Groups store their values in subentry.data, the global settings in entry.options.
+    Both store their values in entry.options.
     """
 
     _attr_has_entity_name = True
@@ -52,32 +52,22 @@ class LightWrapperSettingEntity(Entity):
     _attr_entity_category = EntityCategory.CONFIG
     _option_key: str
 
-    def __init__(self, entry: LightWrapperConfigEntry, subentry_id: str | None) -> None:
+    def __init__(self, entry: LightWrapperConfigEntry, group_id: str | None) -> None:
         runtime = entry.runtime_data
         self._entry = entry
-        self._subentry_id = subentry_id
         self._data: LightWrapperData = (
-            runtime.groups[subentry_id] if subentry_id else runtime.global_settings
+            runtime.groups[group_id] if group_id else runtime.global_settings
         )
-        self._attr_unique_id = f"{subentry_id or entry.entry_id}_{self._option_key}"
-        self._attr_device_info = device_info(
-            entry, entry.subentries[subentry_id] if subentry_id else None
-        )
+        self._attr_unique_id = f"{group_id or entry.entry_id}_{self._option_key}"
+        self._attr_device_info = device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._data.async_add_listener(self.async_write_ha_state))
 
     def _store(self, value: Any) -> None:
         """Store the setting; None removes the key."""
-        config_entries = self.hass.config_entries
-        if self._subentry_id is None:
-            config_entries.async_update_entry(
-                self._entry, options=_with_value(self._entry.options, self._option_key, value)
-            )
-            return
-        subentry = self._entry.subentries[self._subentry_id]
-        config_entries.async_update_subentry(
-            self._entry, subentry, data=_with_value(subentry.data, self._option_key, value)
+        self.hass.config_entries.async_update_entry(
+            self._entry, options=_with_value(self._entry.options, self._option_key, value)
         )
 
 

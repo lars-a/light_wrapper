@@ -150,9 +150,9 @@ async def async_setup_entry(
     entity_platform.async_get_current_platform().async_register_entity_service(
         SERVICE_SET_DEFAULTS, SET_DEFAULTS_SCHEMA, "async_set_defaults"
     )
-    for subentry_id in entry.runtime_data.groups:
+    for group_id in entry.runtime_data.groups:
         async_add_entities(
-            [LightWrapperLight(entry, subentry_id)], config_subentry_id=subentry_id
+            [LightWrapperLight(entry, group_id)]
         )
 
 
@@ -214,13 +214,12 @@ class LightWrapperLight(LightEntity, RestoreEntity):
     _attr_name = None
     _attr_should_poll = False
 
-    def __init__(self, entry: LightWrapperConfigEntry, subentry_id: str) -> None:
+    def __init__(self, entry: LightWrapperConfigEntry, group_id: str) -> None:
         self._entry = entry
-        self._subentry_id = subentry_id
-        self._data = entry.runtime_data.groups[subentry_id]
+        self._data = entry.runtime_data.groups[group_id]
         self._entity_ids: list[str] = list(self._data.entities)
-        self._attr_unique_id = subentry_id
-        self._attr_device_info = device_info(entry, entry.subentries[subentry_id])
+        self._attr_unique_id = group_id
+        self._attr_device_info = device_info(entry)
         self._attr_supported_color_modes = {ColorMode.ONOFF}
         self._attr_color_mode = None
         self._attr_is_on = None
@@ -292,9 +291,8 @@ class LightWrapperLight(LightEntity, RestoreEntity):
     @property
     def icon(self) -> str:
         """The group's own icon for on or off, otherwise the default icon."""
-        subentry = self._entry.subentries.get(self._subentry_id)
         key = CONF_ICON_ON if self.is_on else CONF_ICON_OFF
-        if subentry is not None and (icon := subentry.data.get(key)):
+        if icon := self._entry.options.get(key):
             return icon
         return DEFAULT_ICON
 
@@ -594,8 +592,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
         A value sets the default and enables it if needed; None disables it.
         The color temperature is limited to the common range of the members.
         """
-        subentry = self._entry.subentries[self._subentry_id]
-        data = dict(subentry.data)
+        data = dict(self._entry.options)
         for key, value in values.items():
             if value is None:
                 data.pop(key, None)
@@ -605,7 +602,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
                 value = clamp(value, color_temp_range(self.hass, self._entity_ids))
             data[key] = value
         _LOGGER.debug("%s: set_defaults %s", self.entity_id, values)
-        self.hass.config_entries.async_update_subentry(self._entry, subentry, data=data)
+        self.hass.config_entries.async_update_entry(self._entry, options=data)
 
     def _default_transition(self, key: str, kwargs: dict[str, Any]) -> float | None:
         """The group's own default transition, otherwise the global one.

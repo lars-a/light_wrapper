@@ -55,6 +55,7 @@ from custom_components.light_wrapper.const import (
 from custom_components.light_wrapper.motion import ATTR_TURNED_ON_BY_MOTION
 
 from .conftest import (
+    added_group,
     WRAPPER_ID,
     form_input,
     group_data,
@@ -62,7 +63,6 @@ from .conftest import (
     group_settings,
     number_entity_id,
     set_member,
-    setup_groups,
     setup_wrapper,
     suggested_values,
     switch_entity_id,
@@ -475,7 +475,7 @@ async def _setup_legacy(hass: HomeAssistant, data: dict[str, Any]):
     )
     global_entry.add_to_hass(hass)
     groups_entry.add_to_hass(hass)
-    subentry_id = group_id(groups_entry)
+    (subentry_id,) = groups_entry.subentries
     registry = er.async_get(hass)
     old_ids = {
         key: registry.async_get_or_create(
@@ -491,8 +491,9 @@ async def _setup_legacy(hass: HomeAssistant, data: dict[str, Any]):
     # Setting up the integration loads both entries
     assert await hass.config_entries.async_setup(global_entry.entry_id)
     await hass.async_block_till_done()
-    assert groups_entry.state is ConfigEntryState.LOADED
-    return groups_entry, old_ids
+    entry = added_group(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    return entry, old_ids
 
 
 async def test_migrates_sensor_outside_the_room(hass: HomeAssistant) -> None:
@@ -609,12 +610,11 @@ async def test_no_motion_entities_without_sensors(hass: HomeAssistant) -> None:
 # --------------------------------------------------------------------------- dialog
 
 
-async def _add_group(hass: HomeAssistant, entry, motion: dict[str, Any]):
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_USER},
+async def _add_group(hass: HomeAssistant, motion: dict[str, Any]):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.subentries.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: motion}),
     )
@@ -625,12 +625,8 @@ async def _add_group(hass: HomeAssistant, entry, motion: dict[str, Any]):
 async def test_add_group_with_motion(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
     hass.states.async_set(MOTION, STATE_OFF)
-    entry = await setup_groups(hass)
 
-    result = await _add_group(
-        hass,
-        entry,
-        {
+    result = await _add_group(hass, {
             CONF_MOTION_SENSORS: [MOTION],
             CONF_MOTION_OFF_DELAY: 90,
             CONF_ILLUMINANCE_SENSOR: LUX,
@@ -643,7 +639,7 @@ async def test_add_group_with_motion(hass: HomeAssistant) -> None:
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert group_data(entry) == {
+    assert group_data(added_group(hass)) == {
         CONF_ENTITIES: [LIGHT],
         CONF_MOTION_SENSORS: [MOTION],
         CONF_MOTION_OFF_DELAY: 90,
@@ -656,18 +652,14 @@ async def test_add_group_with_motion(hass: HomeAssistant) -> None:
         CONF_COVER_MIN_POSITION: 80,
     }
     for key in (CONF_ILLUMINANCE_ON, CONF_OUTDOOR_ON, CONF_OUTDOOR_OFF, CONF_COVER_MIN_POSITION):
-        assert number_entity_id(hass, entry, key) is not None
+        assert number_entity_id(hass, added_group(hass), key) is not None
 
 
 async def test_add_group_motion_defaults_dropped_without_sensors(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
-    entry = await setup_groups(hass)
 
     # The form always sends the section with its start values
-    result = await _add_group(
-        hass,
-        entry,
-        {
+    result = await _add_group(hass, {
             CONF_MOTION_SENSORS: [],
             CONF_MOTION_OFF_DELAY: 120,
             CONF_ILLUMINANCE_ON: 30,
@@ -678,21 +670,17 @@ async def test_add_group_motion_defaults_dropped_without_sensors(hass: HomeAssis
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert group_data(entry) == {CONF_ENTITIES: [LIGHT]}
+    assert group_data(added_group(hass)) == {CONF_ENTITIES: [LIGHT]}
 
 
 async def test_add_group_motion_errors(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
-    entry = await setup_groups(hass)
 
-    result = await _add_group(hass, entry, {CONF_OUTDOOR_SENSOR: OUTDOOR})
+    result = await _add_group(hass, {CONF_OUTDOOR_SENSOR: OUTDOOR})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "motion_sensor_required"}
 
-    result = await _add_group(
-        hass,
-        entry,
-        {
+    result = await _add_group(hass, {
             CONF_MOTION_SENSORS: [MOTION],
             CONF_OUTDOOR_SENSOR: OUTDOOR,
             CONF_OUTDOOR_ON: 300,
@@ -702,10 +690,7 @@ async def test_add_group_motion_errors(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "illuminance_thresholds"}
 
-    result = await _add_group(
-        hass,
-        entry,
-        {CONF_MOTION_SENSORS: [MOTION], CONF_ILLUMINANCE_SENSOR: LUX, CONF_COVERS: [COVER]},
+    result = await _add_group(hass, {CONF_MOTION_SENSORS: [MOTION], CONF_ILLUMINANCE_SENSOR: LUX, CONF_COVERS: [COVER]},
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "covers_need_outdoor_sensor"}
@@ -714,17 +699,14 @@ async def test_add_group_motion_errors(hass: HomeAssistant) -> None:
 async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> None:
     entry = await _setup(hass, **{CONF_MOTION_ENABLED: False})
 
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
-    )
+    result = await hass.config_entries.options.async_init(entry.entry_id)
     suggested = suggested_values(result)
     assert suggested[CONF_MOTION_SENSORS] == [MOTION]
     assert suggested[CONF_MOTION_OFF_DELAY] == 60
     assert suggested[CONF_OUTDOOR_ON] == 500
     assert suggested[CONF_COVER_MIN_POSITION] == 50
 
-    await hass.config_entries.subentries.async_configure(
+    await hass.config_entries.options.async_configure(
         result["flow_id"],
         form_input({
             CONF_NAME: "Wohnzimmer",
@@ -738,11 +720,8 @@ async def test_reconfigure_keeps_paused_motion_control(hass: HomeAssistant) -> N
     assert entry.state is ConfigEntryState.LOADED
 
     # Removing the sensors removes the motion control and its entities (reload)
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
-    )
-    await hass.config_entries.subentries.async_configure(
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
         result["flow_id"],
         form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_MOTION_SECTION: {}}),
     )

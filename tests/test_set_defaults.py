@@ -16,6 +16,7 @@ from custom_components.light_wrapper.const import (
     DOMAIN,
     SERVICE_SET_DEFAULTS,
 )
+from custom_components.light_wrapper import group_entries
 
 from .conftest import WRAPPER_ID, group_data, number_entity_id, set_member, setup_integration, setup_wrapper
 
@@ -107,7 +108,7 @@ async def test_several_groups_at_once(hass: HomeAssistant) -> None:
 
     await _set_defaults(hass, ["light.wohnzimmer", "light.flur"], **{CONF_DEFAULT_BRIGHTNESS: 50})
 
-    assert all(s.data[CONF_DEFAULT_BRIGHTNESS] == 50 for s in entry.subentries.values())
+    assert all(e.options[CONF_DEFAULT_BRIGHTNESS] == 50 for e in group_entries(hass))
 
 
 async def test_requires_a_value_and_valid_ranges(hass: HomeAssistant) -> None:

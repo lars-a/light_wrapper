@@ -39,11 +39,11 @@ from custom_components.light_wrapper.const import (
     CONF_WAKEUP_RESTART_JUMP,
     CONF_WAKEUP_SECTION,
     DOMAIN,
-    SUBENTRY_TYPE_GROUP,
 )
 from custom_components.light_wrapper.wakeup import ATTR_WAKEUP_ACTIVE
 
 from .conftest import (
+    added_group,
     WRAPPER_ID,
     form_input,
     group_data,
@@ -51,7 +51,6 @@ from .conftest import (
     group_settings,
     number_entity_id,
     set_member,
-    setup_groups,
     setup_wrapper,
     suggested_values,
     switch_entity_id,
@@ -306,9 +305,8 @@ async def test_resumes_after_restart(hass: HomeAssistant, clock, member_calls) -
 async def test_settings_change_without_reload(hass: HomeAssistant, clock, member_calls) -> None:
     entry, _alarm = await _setup(hass, clock)
     runtime = entry.runtime_data
-    subentry = entry.subentries[group_id(entry)]
-    hass.config_entries.async_update_subentry(
-        entry, subentry, data={**subentry.data, CONF_WAKEUP_DURATION: 40}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_WAKEUP_DURATION: 40}
     )
     await hass.async_block_till_done()
     assert entry.runtime_data is runtime
@@ -401,12 +399,11 @@ async def test_no_wakeup_entities_without_sensor(hass: HomeAssistant) -> None:
 # --------------------------------------------------------------------------- dialog
 
 
-async def _add_group(hass: HomeAssistant, entry, wakeup: dict[str, Any]):
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_USER},
+async def _add_group(hass: HomeAssistant, wakeup: dict[str, Any]):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.subentries.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_WAKEUP_SECTION: wakeup}),
     )
@@ -416,12 +413,8 @@ async def _add_group(hass: HomeAssistant, entry, wakeup: dict[str, Any]):
 
 async def test_add_group_with_wakeup(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
-    entry = await setup_groups(hass)
 
-    result = await _add_group(
-        hass,
-        entry,
-        {
+    result = await _add_group(hass, {
             CONF_WAKEUP_ALARM_SENSOR: ALARM,
             CONF_WAKEUP_RESTART_JUMP: 15,
             CONF_WAKEUP_PERSON: PERSON,
@@ -433,7 +426,7 @@ async def test_add_group_with_wakeup(hass: HomeAssistant) -> None:
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert group_data(entry) == {
+    assert group_data(added_group(hass)) == {
         CONF_ENTITIES: [LIGHT],
         CONF_WAKEUP_ALARM_SENSOR: ALARM,
         CONF_WAKEUP_RESTART_JUMP: 15,
@@ -445,19 +438,15 @@ async def test_add_group_with_wakeup(hass: HomeAssistant) -> None:
         CONF_WAKEUP_COLOR_TEMP_START: 2200,
         CONF_WAKEUP_COLOR_TEMP_END: 5000,
     }
-    assert group_settings(entry).wakeup is not None
+    assert group_settings(added_group(hass)).wakeup is not None
     assert ATTR_WAKEUP_ACTIVE in hass.states.get(WRAPPER_ID).attributes
 
 
 async def test_add_group_wakeup_dropped_without_sensor(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
-    entry = await setup_groups(hass)
 
     # The form always sends the section with its start values
-    result = await _add_group(
-        hass,
-        entry,
-        {
+    result = await _add_group(hass, {
             CONF_WAKEUP_RESTART_JUMP: 0,
             CONF_WAKEUP_DURATION: 30,
             CONF_WAKEUP_BRIGHTNESS_START: 1,
@@ -467,15 +456,14 @@ async def test_add_group_wakeup_dropped_without_sensor(hass: HomeAssistant) -> N
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert group_data(entry) == {CONF_ENTITIES: [LIGHT]}
+    assert group_data(added_group(hass)) == {CONF_ENTITIES: [LIGHT]}
     assert ATTR_WAKEUP_ACTIVE not in hass.states.get(WRAPPER_ID).attributes
 
 
 async def test_add_group_wakeup_person_needs_sensor(hass: HomeAssistant) -> None:
     set_member(hass, LIGHT, "off")
-    entry = await setup_groups(hass)
 
-    result = await _add_group(hass, entry, {CONF_WAKEUP_PERSON: PERSON})
+    result = await _add_group(hass, {CONF_WAKEUP_PERSON: PERSON})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "wakeup_sensor_required"}
 
@@ -483,10 +471,7 @@ async def test_add_group_wakeup_person_needs_sensor(hass: HomeAssistant) -> None
 async def test_reconfigure_prefills_wakeup(hass: HomeAssistant, clock) -> None:
     entry, _alarm = await _setup(hass, clock, **{CONF_WAKEUP_RESTART_JUMP: 10})
 
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
-    )
+    result = await hass.config_entries.options.async_init(entry.entry_id)
     suggested = suggested_values(result)
     assert suggested[CONF_WAKEUP_ALARM_SENSOR] == ALARM
     assert suggested[CONF_WAKEUP_RESTART_JUMP] == 10
@@ -494,7 +479,7 @@ async def test_reconfigure_prefills_wakeup(hass: HomeAssistant, clock) -> None:
     assert CONF_WAKEUP_PERSON not in suggested
 
     # Removing the sensor removes the wake-up light (reload)
-    await hass.config_entries.subentries.async_configure(
+    await hass.config_entries.options.async_configure(
         result["flow_id"],
         form_input({CONF_NAME: "Wohnzimmer", CONF_ENTITIES: [LIGHT], CONF_WAKEUP_SECTION: {}}),
     )
@@ -506,11 +491,8 @@ async def test_reconfigure_prefills_wakeup(hass: HomeAssistant, clock) -> None:
 async def test_reconfigure_keeps_paused_wakeup(hass: HomeAssistant, clock) -> None:
     entry, _alarm = await _setup(hass, clock, **{CONF_WAKEUP_ENABLED: False})
 
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, SUBENTRY_TYPE_GROUP),
-        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": group_id(entry)},
-    )
-    await hass.config_entries.subentries.async_configure(
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
         result["flow_id"],
         form_input({
             CONF_NAME: "Wohnzimmer",

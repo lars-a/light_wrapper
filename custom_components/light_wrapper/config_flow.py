@@ -1,4 +1,4 @@
-"""Config, options and subentry flows for Light Wrapper."""
+"""Config and options flows for Light Wrapper."""
 
 from __future__ import annotations
 
@@ -13,9 +13,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    ConfigSubentryFlow,
     OptionsFlow,
-    SubentryFlowResult,
 )
 from homeassistant.const import CONF_ENTITIES, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
@@ -24,7 +22,9 @@ from homeassistant.helpers import entity_registry as er, selector
 
 from . import (
     apply_when_on_from_options,
+    group_id_of,
     is_global,
+    is_group,
     normalize_default,
     on_when_all_on_from_options,
 )
@@ -67,8 +67,9 @@ from .const import (
     DEFAULT_ICON,
     DOMAIN,
     ENTRY_TITLES,
-    ENTRY_TYPE_GROUPS,
-    ENTRY_TYPES,
+    CONF_GROUP_ID,
+    ENTRY_TYPE_GLOBAL,
+    ENTRY_TYPE_GROUP,
     IMPORT_OPTIONS,
     IMPORT_TITLE,
     FALLBACK_BRIGHTNESS_PCT,
@@ -80,7 +81,6 @@ from .const import (
     MIN_BRIGHTNESS_PCT,
     MIN_COLOR_TEMP_KELVIN,
     MIN_TRANSITION,
-    SUBENTRY_TYPE_GROUP,
     TRANSITION_STEP,
     CONF_WAKEUP_ALARM_SENSOR,
     CONF_WAKEUP_BRIGHTNESS_END,
@@ -285,7 +285,7 @@ def _defaults_schema(color_temp_bounds: tuple[int, int]) -> vol.Schema:
 
 
 # Fields of each section of the group dialog. The settings are stored flat in
-# subentry.data; the sections only exist in the form.
+# entry.options; the sections only exist in the form.
 SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     name: tuple(str(key) for key in schema.schema)
     for name, schema in (
@@ -562,10 +562,9 @@ def _with_name(name: str | None, schema: vol.Schema, *, area: bool = False) -> v
 
 
 class LightWrapperConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Set up the integration: creates the "Light groups" and "Global settings" entries.
+    """Add a light group; each group is a config entry.
 
-    Both are created right away without questions. Light groups are added
-    afterwards as subentries of "Light groups".
+    The "Global settings" entry is created along with a group if it is missing.
     """
 
     VERSION = 1
@@ -578,89 +577,9 @@ class LightWrapperConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
-        # Only the global entry has a "Configure" dialog
-        return is_global(config_entry)
-
-    @classmethod
-    @callback
-    def async_get_supported_subentry_types(
-        cls, config_entry: ConfigEntry
-    ) -> dict[str, type[ConfigSubentryFlow]]:
-        # "Add light group" only on the groups entry
-        if config_entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_GROUPS:
-            return {SUBENTRY_TYPE_GROUP: LightGroupSubentryFlow}
-        return {}
+        return is_global(config_entry) or is_group(config_entry)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Create the missing entries; the second one via its own flow."""
-        existing = {
-            entry.data.get(CONF_ENTRY_TYPE) for entry in self._async_current_entries()
-        }
-        missing = [entry_type for entry_type in ENTRY_TYPES if entry_type not in existing]
-        if not missing:
-            return self.async_abort(reason="already_configured")
-
-        first, *others = missing
-        for entry_type in others:
-            self.hass.async_create_task(
-                self.hass.config_entries.flow.async_init(
-                    DOMAIN,
-                    # Not SOURCE_SYSTEM: the UI hides "Delete" for system entries
-                    context={"source": SOURCE_IMPORT},
-                    data={CONF_ENTRY_TYPE: entry_type},
-                )
-            )
-        return await self._async_create(first)
-
-    async def async_step_import(self, data: dict[str, Any]) -> ConfigFlowResult:
-        """Create an entry started by async_step_user or async_setup.
-
-        Title and options are optional (used when an old entry is replaced).
-        """
-        return await self._async_create(
-            data[CONF_ENTRY_TYPE], data.get(IMPORT_TITLE), data.get(IMPORT_OPTIONS)
-        )
-
-    async def _async_create(
-        self,
-        entry_type: str,
-        title: str | None = None,
-        options: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        await self.async_set_unique_id(entry_type)
-        self._abort_if_unique_id_configured()
-        if title is None:
-            titles = ENTRY_TITLES[entry_type]
-            language = (self.hass.config.language or "en").split("-")[0]
-            title = titles.get(language, titles["en"])
-        return self.async_create_entry(
-            title=title, data={CONF_ENTRY_TYPE: entry_type}, options=options or {}
-        )
-
-
-class LightWrapperOptionsFlow(OptionsFlow):
-    """Change the global settings (default transitions for all groups)."""
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(
-                data=_toggle_options(user_input, _TRANSITION_TOGGLES)
-            )
-        return self.async_show_form(
-            step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                _global_schema(),
-                _toggle_values(self.config_entry.options, _TRANSITION_TOGGLES),
-            ),
-        )
-
-
-class LightGroupSubentryFlow(ConfigSubentryFlow):
-    """Add or edit a light group."""
-
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             options, errors = _group_options(self.hass, user_input)
@@ -668,7 +587,12 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
                 # Only needed to create the device; changed later on the device itself
                 if user_input.get(CONF_AREA):
                     options[CONF_AREA] = user_input[CONF_AREA]
-                return self.async_create_entry(title=user_input[CONF_NAME], data=options)
+                self._async_add_global_settings()
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME],
+                    data={CONF_ENTRY_TYPE: ENTRY_TYPE_GROUP},
+                    options=options,
+                )
 
         # No lights are selected yet: fixed range for the slider
         bounds = color_temp_range(self.hass, [])
@@ -681,43 +605,104 @@ class LightGroupSubentryFlow(ConfigSubentryFlow):
             errors=errors,
         )
 
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        entry = self._get_entry()
-        subentry = self._get_reconfigure_subentry()
+    @callback
+    def _async_add_global_settings(self) -> None:
+        if any(is_global(entry) for entry in self._async_current_entries()):
+            return
+        self.hass.async_create_task(
+            self.hass.config_entries.flow.async_init(
+                DOMAIN,
+                # Not SOURCE_SYSTEM: the UI hides "Delete" for system entries
+                context={"source": SOURCE_IMPORT},
+                data={CONF_ENTRY_TYPE: ENTRY_TYPE_GLOBAL},
+            )
+        )
+
+    async def async_step_import(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Create the global settings, or the entry of an existing group.
+
+        Title and options are optional for the global settings.
+        """
+        if data[CONF_ENTRY_TYPE] == ENTRY_TYPE_GROUP:
+            await self.async_set_unique_id(data[CONF_GROUP_ID])
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=data[IMPORT_TITLE],
+                data={CONF_ENTRY_TYPE: ENTRY_TYPE_GROUP, CONF_GROUP_ID: data[CONF_GROUP_ID]},
+                options=data[IMPORT_OPTIONS],
+            )
+
+        await self.async_set_unique_id(ENTRY_TYPE_GLOBAL)
+        self._abort_if_unique_id_configured()
+        title = data.get(IMPORT_TITLE)
+        if title is None:
+            titles = ENTRY_TITLES[ENTRY_TYPE_GLOBAL]
+            language = (self.hass.config.language or "en").split("-")[0]
+            title = titles.get(language, titles["en"])
+        return self.async_create_entry(
+            title=title,
+            data={CONF_ENTRY_TYPE: ENTRY_TYPE_GLOBAL},
+            options=data.get(IMPORT_OPTIONS) or {},
+        )
+
+
+class LightWrapperOptionsFlow(OptionsFlow):
+    """Edit a light group or the global settings (default transitions for all groups)."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if is_group(self.config_entry):
+            return await self.async_step_group()
+        if user_input is not None:
+            return self.async_create_entry(
+                data=_toggle_options(user_input, _TRANSITION_TOGGLES)
+            )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                _global_schema(),
+                _toggle_values(self.config_entry.options, _TRANSITION_TOGGLES),
+            ),
+        )
+
+    async def async_step_group(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
         errors: dict[str, str] = {}
         if user_input is not None:
             options, errors = _group_options(self.hass, user_input)
             if not errors:
-                # The "motion control" and "wake-up light" switches are not part of the dialog
-                if CONF_MOTION_ENABLED in subentry.data and CONF_MOTION_SENSORS in options:
-                    options[CONF_MOTION_ENABLED] = subentry.data[CONF_MOTION_ENABLED]
-                if CONF_WAKEUP_ENABLED in subentry.data and CONF_WAKEUP_ALARM_SENSOR in options:
-                    options[CONF_WAKEUP_ENABLED] = subentry.data[CONF_WAKEUP_ENABLED]
-                return self.async_update_and_abort(
-                    entry, subentry, title=user_input[CONF_NAME], data=options
+                # The "motion control" and "wake-up light" switches and the area
+                # are not part of the dialog
+                if CONF_MOTION_ENABLED in entry.options and CONF_MOTION_SENSORS in options:
+                    options[CONF_MOTION_ENABLED] = entry.options[CONF_MOTION_ENABLED]
+                if CONF_WAKEUP_ENABLED in entry.options and CONF_WAKEUP_ALARM_SENSOR in options:
+                    options[CONF_WAKEUP_ENABLED] = entry.options[CONF_WAKEUP_ENABLED]
+                if CONF_AREA in entry.options:
+                    options[CONF_AREA] = entry.options[CONF_AREA]
+                # Name and settings at once, so the entry is updated only once
+                self.hass.config_entries.async_update_entry(
+                    entry, title=user_input[CONF_NAME], options=options
                 )
+                return self.async_create_entry(data=options)
 
         # Do not offer the group's own light entity (avoid loops)
         own_entity = er.async_get(self.hass).async_get_entity_id(
-            LIGHT_DOMAIN, DOMAIN, subentry.subentry_id
+            LIGHT_DOMAIN, DOMAIN, group_id_of(entry)
         )
         # Slider range: common range of the currently stored lights
-        bounds = color_temp_range(self.hass, subentry.data.get(CONF_ENTITIES, []))
+        bounds = color_temp_range(self.hass, entry.options.get(CONF_ENTITIES, []))
         return self.async_show_form(
-            step_id="reconfigure",
+            step_id="group",
             data_schema=self.add_suggested_values_to_schema(
                 _with_name(
-                    subentry.title,
+                    entry.title,
                     _group_schema(
                         [own_entity] if own_entity else [],
                         bounds,
-                        motion_collapsed=not subentry.data.get(CONF_MOTION_SENSORS),
-                        wakeup_collapsed=not subentry.data.get(CONF_WAKEUP_ALARM_SENSOR),
+                        motion_collapsed=not entry.options.get(CONF_MOTION_SENSORS),
+                        wakeup_collapsed=not entry.options.get(CONF_WAKEUP_ALARM_SENSOR),
                     ),
                 ),
-                user_input or _group_form_values(subentry.data, bounds),
+                user_input or _group_form_values(entry.options, bounds),
             ),
             errors=errors,
         )

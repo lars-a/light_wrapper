@@ -122,7 +122,7 @@ async def test_issue_removed_with_group_or_entry(hass: HomeAssistant) -> None:
     entry = await setup_wrapper(hass, ["light.decke"])
     subentry_id = group_id(entry)
 
-    hass.config_entries.async_remove_subentry(entry, subentry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert _issue(hass, subentry_id) is None
 
@@ -139,13 +139,12 @@ async def test_issue_removed_when_entry_disabled(hass: HomeAssistant) -> None:
 async def test_member_list_setting_is_read_on_change(hass: HomeAssistant) -> None:
     set_member(hass, "light.decke")
     entry = await setup_wrapper(hass, MEMBERS)
-    subentry = entry.subentries[group_id(entry)]
 
-    hass.config_entries.async_update_subentry(
-        entry, subentry, data={CONF_ENTITIES: ["light.decke"]}
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_ENTITIES: ["light.decke"]}
     )
     await hass.async_block_till_done()
-    assert _issue(hass, subentry.subentry_id) is None
+    assert _issue(hass, group_id(entry)) is None
 
 
 async def test_issue_names_the_area(hass: HomeAssistant) -> None:

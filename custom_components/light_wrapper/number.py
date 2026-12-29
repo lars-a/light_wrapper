@@ -67,27 +67,24 @@ async def async_setup_entry(
             if key in runtime.global_settings.defaults
         )
         return
-    for subentry_id, data in runtime.groups.items():
+    for group_id, data in runtime.groups.items():
         async_add_entities(
             (
-                number_class(entry, subentry_id)
+                number_class(entry, group_id)
                 for key, number_class in _NUMBER_CLASSES.items()
                 if key in data.defaults
-            ),
-            config_subentry_id=subentry_id,
+            )
         )
         if (motion := data.motion) is not None:
             async_add_entities(
                 (
-                    number_class(entry, subentry_id)
+                    number_class(entry, group_id)
                     for number_class in _motion_number_classes(motion)
-                ),
-                config_subentry_id=subentry_id,
+                )
             )
         if data.wakeup is not None:
             async_add_entities(
-                (number_class(entry, subentry_id) for number_class in _WAKEUP_NUMBER_CLASSES),
-                config_subentry_id=subentry_id,
+                (number_class(entry, group_id) for number_class in _WAKEUP_NUMBER_CLASSES)
             )
 
 

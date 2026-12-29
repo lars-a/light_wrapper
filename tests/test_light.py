@@ -470,9 +470,8 @@ async def test_all_on_setting_change_applies_without_reload(hass: HomeAssistant)
     runtime_before = entry.runtime_data
     assert hass.states.get(WRAPPER_ID).state == STATE_ON
 
-    subentry = entry.subentries[group_id(entry)]
-    hass.config_entries.async_update_subentry(
-        entry, subentry, data={**subentry.data, CONF_ON_WHEN_ALL_ON: True}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_ON_WHEN_ALL_ON: True}
     )
     await hass.async_block_till_done()
 

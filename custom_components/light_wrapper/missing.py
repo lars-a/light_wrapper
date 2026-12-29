@@ -22,7 +22,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.start import async_at_started
 
-from .const import DOMAIN, SUBENTRY_TYPE_GROUP
+from .const import DOMAIN
 from .motion import motion_settings_from_options
 from .wakeup import wakeup_settings_from_options
 
@@ -53,73 +53,61 @@ def _is_missing(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 @callback
-def _group_label(
-    hass: HomeAssistant, entry: ConfigEntry, subentry_id: str, title: str
-) -> str:
+def _group_label(hass: HomeAssistant, entry: ConfigEntry) -> str:
     """Name of the group, with the area of its device if it has one.
 
     Groups in different areas often have the same name.
     """
     for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
-        if (DOMAIN, subentry_id) not in device.identifiers or not device.area_id:
-            continue
-        if area := ar.async_get(hass).async_get_area(device.area_id):
-            return f"{title} ({area.name})"
-    return title
+        if device.area_id and (area := ar.async_get(hass).async_get_area(device.area_id)):
+            return f"{entry.title} ({area.name})"
+    return entry.title
 
 
 @callback
 def async_check_missing(
-    hass: HomeAssistant, entry: ConfigEntry, disabled_groups: set[str]
+    hass: HomeAssistant, entry: ConfigEntry, group_id: str, *, disabled: bool
 ) -> None:
-    """Create, update or delete the issues of all groups.
+    """Create, update or delete the issue of a group.
 
     Does nothing while Home Assistant is starting, as entities still appear.
     Disabled groups have no issue.
     """
     if hass.state is not CoreState.running:
         return
-    issue_registry = ir.async_get(hass)
-    current: set[str] = set()
-    for subentry_id, subentry in entry.subentries.items():
-        if subentry.subentry_type != SUBENTRY_TYPE_GROUP or subentry_id in disabled_groups:
-            continue
-        missing = [e for e in _configured(subentry.data) if _is_missing(hass, e)]
-        if not missing:
-            continue
-        issue_id = f"{ISSUE_PREFIX}{subentry_id}"
-        current.add(issue_id)
-        placeholders = {
-            "group": _group_label(hass, entry, subentry_id, subentry.title),
-            "entities": "\n".join(f"- `{entity_id}`" for entity_id in missing),
-            # The frontend has no link to the dialog of a single group; this one
-            # highlights the "Light groups" entry on the integration's page
-            "link": f"/config/integrations/integration/{DOMAIN}#config_entry={entry.entry_id}",
-        }
-        previous = issue_registry.async_get_issue(DOMAIN, issue_id)
-        if previous is None or previous.translation_placeholders != placeholders:
-            _LOGGER.debug("Group %s: missing entities %s", subentry.title, missing)
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="missing_entities",
-            translation_placeholders=placeholders,
-        )
-    async_delete_missing_issues(hass, keep=current)
+    missing = [e for e in _configured(entry.options) if _is_missing(hass, e)]
+    if disabled or not missing:
+        async_delete_missing_issue(hass, group_id)
+        return
+    issue_id = f"{ISSUE_PREFIX}{group_id}"
+    placeholders = {
+        "group": _group_label(hass, entry),
+        "entities": "\n".join(f"- `{entity_id}`" for entity_id in missing),
+        # Highlights the group's entry on the integration's page
+        "link": f"/config/integrations/integration/{DOMAIN}#config_entry={entry.entry_id}",
+    }
+    previous = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    if previous is None or previous.translation_placeholders != placeholders:
+        _LOGGER.debug("Group %s: missing entities %s", entry.title, missing)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="missing_entities",
+        translation_placeholders=placeholders,
+    )
 
 
 @callback
-def async_delete_missing_issues(hass: HomeAssistant, keep: set[str] | None = None) -> None:
-    """Delete the issues of all groups except those in `keep`."""
-    for domain, issue_id in list(ir.async_get(hass).issues):
-        if domain != DOMAIN or not issue_id.startswith(ISSUE_PREFIX):
-            continue
-        if keep is None or issue_id not in keep:
-            _LOGGER.debug("Removing the repair issue %s", issue_id)
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+def async_delete_missing_issue(hass: HomeAssistant, group_id: str) -> None:
+    """Delete the issue of a group, if there is one."""
+    issue_id = f"{ISSUE_PREFIX}{group_id}"
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        return
+    _LOGGER.debug("Removing the repair issue %s", issue_id)
+    ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 @callback
@@ -136,11 +124,8 @@ def async_watch_missing(
 
     @callback
     def _is_configured(*entity_ids: str | None) -> bool:
-        return any(
-            entity_id in _configured(subentry.data)
-            for subentry in entry.subentries.values()
-            for entity_id in entity_ids
-        )
+        configured = _configured(entry.options)
+        return any(entity_id in configured for entity_id in entity_ids)
 
     @callback
     def _state_filter(data: Mapping[str, Any]) -> bool:
