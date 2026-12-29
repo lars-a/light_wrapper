@@ -2,13 +2,13 @@
 
 [English](README.md) | **Deutsch**
 
-Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei Lichtsensoren im Raum und außen sowie die Rollos des Raums, und sie arbeitet als **Lichtwecker**, der vor einer Weckzeit langsam heller wird.
+Fasst mehrere physische Lichter zu **einer** Lichtentität zusammen, die sich wie ein normales Licht verhält (Ein/Aus, Helligkeit, Farbtemperatur, Farben, Effekte, Übergänge). Dazu kommen optionale **Standardwerte** für Helligkeit und Farbtemperatur, die beim Einschalten ohne Parameter verwendet werden, sowie **Standard-Übergangszeiten** für Ein- und Ausschalten, global oder pro Gruppe. Optional schaltet sich eine Gruppe über **Bewegungsmelder oder Präsenzsensoren** selbst ein und aus und berücksichtigt dabei Lichtsensoren im Raum und außen sowie die Rollos des Raums, und sie arbeitet als **Lichtwecker**, der vor einer Weckzeit langsam heller wird, mit einem Weckzeit-Sensor oder zusammen mit **Sleep as Android**.
 
 ## Installation
 
 ### Über den Marketplace bzw. HACS
 
-Ab Home Assistant **2026.11** ist HACS als **Marketplace** fest eingebaut (**Einstellungen → Marketplace**); eine eigene HACS-Installation ist dann weder nötig noch möglich. Bei älteren Versionen muss [HACS](https://hacs.xyz) installiert sein.
+HACS ist als **Marketplace** fest in Home Assistant eingebaut (**Einstellungen → Marketplace**); eine eigene HACS-Installation ist nicht nötig.
 
 Die Schaltflächen unten öffnen die passende Seite direkt in deinem Home Assistant (über [My Home Assistant](https://my.home-assistant.io); beim ersten Aufruf fragt die Seite nach der Adresse deiner Instanz).
 
@@ -16,16 +16,11 @@ Die Schaltflächen unten öffnen die passende Seite direkt in deinem Home Assist
 
 [![Repository im Marketplace bzw. in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lars-a&repository=light_wrapper&category=integration)
 
-1. Auf die Schaltfläche klicken. Ab 2026.11 öffnet sie den Marketplace, bei älteren Versionen HACS. Die Frage, ob das Repository `lars-a/light_wrapper` hinzugefügt werden soll, mit **Hinzufügen** bestätigen.
+1. Auf die Schaltfläche klicken; sie öffnet den Marketplace. Die Frage, ob das Repository `lars-a/light_wrapper` hinzugefügt werden soll, mit **Hinzufügen** bestätigen.
 2. **Light Wrapper** öffnen, auf **Herunterladen** klicken und die neueste Version wählen.
 3. Home Assistant neu starten.
 
-Ohne Schaltfläche fügst du das Repository `https://github.com/lars-a/light_wrapper` (Typ **Integration**) so hinzu:
-
-* ab 2026.11: **Einstellungen → Marketplace → Per Link hinzufügen**
-* vor 2026.11: **HACS** → Menü (⋮) → **Benutzerdefinierte Repositories**
-
-Bestehende HACS-Installationen werden beim Update auf 2026.11 automatisch in den Marketplace übernommen, einschließlich benutzerdefinierter Repositories wie diesem.
+Ohne Schaltfläche fügst du das Repository `https://github.com/lars-a/light_wrapper` (Typ **Integration**) mit **Einstellungen → Marketplace → Per Link hinzufügen** hinzu.
 
 **Integration einrichten**
 
@@ -49,13 +44,13 @@ Die Seite der Integration zeigt je Lichtgruppe einen Eintrag und die globalen Ei
 
 **Updates**
 
-Neue Versionen erscheinen unter **Einstellungen → Updates** bzw. im Marketplace (vor 2026.11: in HACS). Nach dem Update Home Assistant neu starten.
+Neue Versionen erscheinen unter **Einstellungen → Updates** und im Marketplace. Nach dem Update Home Assistant neu starten.
 
 ### Manuell
 
 Den Ordner `custom_components/light_wrapper` nach `<config>/custom_components/light_wrapper` kopieren, Home Assistant neu starten und weiter mit Schritt 4 („Integration einrichten“).
 
-Benötigt Home Assistant 2026.6 oder neuer.
+Benötigt Home Assistant 2026.11 oder neuer. Light Wrapper 0.21 und älter laufen auch mit 2026.6.
 
 ## Was angelegt wird
 
@@ -75,11 +70,12 @@ Pro Lichtgruppe entsteht ein Gerät mit:
 | `number.<name>_bewegung_einschalten_unter_aussen` | Bewegung schaltet nur unter dieser Helligkeit außen ein, in lx (nur mit Lichtsensor außen) |
 | `number.<name>_bewegung_ausschalten_uber_aussen` | Schaltet über dieser Helligkeit außen aus, in lx (nur mit Lichtsensor außen) |
 | `number.<name>_rollos_mindestens_offen` | So weit müssen die Rollos offen sein, damit der Außensensor zählt, in % (nur mit Außensensor und Rollos) |
-| `binary_sensor.<name>_lichtwecker_aktiv` | An, solange der Lichtwecker läuft (nur mit Weckzeit-Sensor) |
-| `switch.<name>_lichtwecker` | Lichtwecker pausieren oder fortsetzen (nur mit Weckzeit-Sensor, standardmäßig an) |
-| `number.<name>_lichtwecker_dauer` | Dauer des Lichtweckers in min (nur mit Weckzeit-Sensor) |
-| `number.<name>_lichtwecker_start_helligkeit` / `_end_helligkeit` | Start- und End-Helligkeit des Lichtweckers in % (nur mit Weckzeit-Sensor) |
-| `number.<name>_lichtwecker_start_farbtemperatur` / `_end_farbtemperatur` | Start- und End-Farbtemperatur des Lichtweckers in K (nur mit Weckzeit-Sensor; nicht verfügbar, wenn keines der Lichter Farbtemperatur unterstützt) |
+| `binary_sensor.<name>_lichtwecker_aktiv` | An, solange der Lichtwecker läuft (nur mit Lichtwecker) |
+| `switch.<name>_lichtwecker` | Lichtwecker pausieren oder fortsetzen (nur mit Lichtwecker, standardmäßig an) |
+| `number.<name>_lichtwecker_dauer` | Dauer des Lichtweckers in min (nur mit Lichtwecker) |
+| `number.<name>_lichtwecker_helligkeit_smarte_phase` | Helligkeit zu Beginn der smarten Weckphase in % (nur mit Sleep as Android) |
+| `number.<name>_lichtwecker_start_helligkeit` / `_end_helligkeit` | Start- und End-Helligkeit des Lichtweckers in % (nur mit Lichtwecker) |
+| `number.<name>_lichtwecker_start_farbtemperatur` / `_end_farbtemperatur` | Start- und End-Farbtemperatur des Lichtweckers in K (nur mit Lichtwecker; nicht verfügbar, wenn keines der Lichter Farbtemperatur unterstützt) |
 
 Die Entity-IDs hängen von der Systemsprache von Home Assistant ab; hier für Deutsch.
 
@@ -150,7 +146,12 @@ Im Abschnitt **Bewegungssteuerung** des Gruppen-Dialogs wählst du Bewegungsmeld
 
 ## Lichtwecker
 
-Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sensor** (`sensor` mit Geräteklasse Zeitstempel, z. B. der nächste Wecker aus der Home-Assistant-Companion-App). Ohne Weckzeit-Sensor hat die Gruppe keinen Lichtwecker.
+Im Abschnitt **Lichtwecker** des Gruppen-Dialogs legt die **Quelle** fest, woher der Wecker kommt; der Dialog zeigt nur die Felder der gewählten Quelle, die Einstellungen der anderen bleiben erhalten.
+
+* **Weckzeit-Sensor** (Standard): ein `sensor` mit Geräteklasse Zeitstempel, z. B. der nächste Wecker aus der Home-Assistant-Companion-App. Ohne Sensor hat die Gruppe keinen Lichtwecker.
+* **Sleep as Android**: das Gerät der [Integration Sleep as Android](https://www.home-assistant.io/integrations/sleep_as_android/); siehe unten.
+
+Das Folgende gilt für den Weckzeit-Sensor. Sleep as Android teilt sich damit die Werte (Dauer, Helligkeit, Farbtemperatur), die Person zu Hause, den Schalter „Lichtwecker“ und die Regeln „Nur wenn aus“ und „Ausschalten“.
 
 * **Ablauf:** Die **Dauer** (1–60 min, sofern nicht anders eingestellt 30) vor der Weckzeit schaltet sich die Gruppe mit **Start-Helligkeit** und **Start-Farbtemperatur** ein und ändert sich schrittweise (alle 15 s, mit Übergang bei Lichtern, die das unterstützen) bis zur **End-Helligkeit** und **End-Farbtemperatur**, die sie zur Weckzeit erreicht. Danach bleibt sie an. Die Farbtemperatur geht nur an Lichter, die sie unterstützen (begrenzt auf ihren Bereich).
 * **Nur wenn aus:** Ist die Gruppe zum Startzeitpunkt schon an (z. B. weil du schon wach bist), startet der Lichtwecker nicht. Eine Gruppe, die noch von einem vorherigen Lichtwecker an ist, gilt als aus.
@@ -160,9 +161,21 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 * Der Schalter **„Lichtwecker“** pausiert den Lichtwecker, ohne seine Einstellungen zu ändern (z. B. im Urlaub): Ein laufender Lichtwecker endet, und solange er aus ist, startet keiner. Wird er während des Zeitfensters wieder eingeschaltet, startet der Lichtwecker sofort. Dauer, Helligkeit und Farbtemperatur lassen sich über ihre Number-Entitäten ohne Neuladen ändern; ein laufender Lichtwecker macht mit den neuen Werten weiter.
 * **Neustart ab Sprung um** (optional, 0–60 min): Der Wecker vom Handy springt beim Schlummern nach hinten und erst beim Abschalten auf den nächsten Tag. Hat der Lichtwecker schon begonnen, wird eine neue Weckzeit, die weniger als diesen Wert nach der vorherigen liegt, ignoriert; Schlummern startet ihn also nicht neu. Ohne diesen Wert (0) startet jede neue Weckzeit den Lichtwecker wieder mit den Startwerten.
 
+### Mit Sleep as Android
+
+Richte den Webhook wie in der Dokumentation der Integration beschrieben ein und aktiviere in der App die Ereignisse für Wecker und smartes Aufwecken.
+
+* **Smarte Weckphase:** Sleep as Android kündigt sie 45 Minuten vorher an. Die **Dauer** zählt dann ab Beginn der Phase zurück (höchstens 45 min); dort ist die **Helligkeit zu Beginn der smarten Phase** (40 %) erreicht, danach geht es bis zur Weckzeit zu den Endwerten.
+* **Kein smarter Wecker** (oder die Ankündigung fehlt): Der Lichtwecker startet die Dauer vor der Weckzeit, wie mit einem Sensor.
+* **Wecker klingelt:** Auch wenn er früher klingelt, sind die Endwerte innerhalb des **Übergangs beim Klingeln** (60 s) erreicht.
+* **Schlummern:** Licht weiterlaufen lassen (Standard), auf eine eigene Helligkeit dimmen oder ausschalten. Klingelt der Wecker wieder, geht es auf die Endwerte.
+* **Wecker beendet:** Licht anlassen (Standard) oder ausschalten. Auch Überspringen des Weckers oder Abstellen vor dem Klingeln beendet den Lichtwecker.
+* **Von Hand ausgeschaltet:** Die Gruppe bleibt aus, bis dieser Wecker beendet ist, auch nach dem Schlummern.
+* Der Lichtwecker läuft (`wakeup_active`), bis der Wecker beendet ist, höchstens eine Stunde nach dem letzten Wecker-Ereignis.
+
 ## Aktivität
 
-Schaltet die Bewegungssteuerung oder startet der Lichtwecker, nennt die Aktivitätenliste von Home Assistant den Grund, z. B. „Bewegungssteuerung: Bewegung an Flur“, „Bewegungssteuerung: keine Bewegung seit 120 s“, „Bewegungssteuerung: draußen hell genug (1600 lx)“ oder „Lichtwecker (Weckzeit 07:00)“. Die Zustandsänderungen der Gruppe und ihrer Lichter werden diesem Eintrag zugeordnet. Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst englisch. Für eigene Automationen gibt es die zugehörigen Ereignisse `light_wrapper_motion` und `light_wrapper_wakeup`.
+Schaltet die Bewegungssteuerung oder startet der Lichtwecker, nennt die Aktivitätenliste von Home Assistant den Grund, z. B. „Bewegungssteuerung: Bewegung an Flur“, „Bewegungssteuerung: keine Bewegung seit 120 s“, „Bewegungssteuerung: draußen hell genug (1600 lx)“ „Lichtwecker (Weckzeit 07:00)“ oder mit Sleep as Android „Lichtwecker: Wecker klingelt“, „Lichtwecker: Schlummern“ und „Lichtwecker: Wecker beendet“. Die Zustandsänderungen der Gruppe und ihrer Lichter werden diesem Eintrag zugeordnet. Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst englisch. Für eigene Automationen gibt es die zugehörigen Ereignisse `light_wrapper_motion` und `light_wrapper_wakeup`.
 
 ## Zustand der Gruppe
 
@@ -182,7 +195,7 @@ Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt 
 
 ## Debug-Protokollierung
 
-Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, fehlende Entitäten, Neuladen, Entscheidungen von Bewegungssteuerung und Lichtwecker), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
+Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, fehlende Entitäten, Neuladen, Entscheidungen von Bewegungssteuerung und Lichtwecker, die Ereignisse von Sleep as Android), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
 
 ```yaml
 logger:

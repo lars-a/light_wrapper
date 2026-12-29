@@ -2,13 +2,13 @@
 
 **English** | [Deutsch](README.de.md)
 
-Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking illuminance sensors in the room and outside and the room's covers into account, and works as a **wake-up light** that brightens slowly before an alarm.
+Combines several physical lights into **one** light entity that behaves like a regular light (on/off, brightness, color temperature, colors, effects, transitions). On top of that, there are optional **defaults** for brightness and color temperature that are used when the light is turned on without parameters, and **default transitions** for turning on and off, either global or per group. Optionally, a group turns on and off by itself with **motion or presence sensors**, taking illuminance sensors in the room and outside and the room's covers into account, and works as a **wake-up light** that brightens slowly before an alarm, from an alarm time sensor or together with **Sleep as Android**.
 
 ## Installation
 
 ### Via the Marketplace or HACS
 
-Starting with Home Assistant **2026.11**, HACS is built in as the **Marketplace** (**Settings → Marketplace**); a separate HACS installation is then neither needed nor possible. Older versions require [HACS](https://hacs.xyz) to be installed.
+HACS is built into Home Assistant as the **Marketplace** (**Settings → Marketplace**); a separate HACS installation is not needed.
 
 The buttons below open the matching page directly in your Home Assistant (via [My Home Assistant](https://my.home-assistant.io); on first use, the page asks for the address of your instance).
 
@@ -16,16 +16,11 @@ The buttons below open the matching page directly in your Home Assistant (via [M
 
 [![Open the repository in the Marketplace or HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lars-a&repository=light_wrapper&category=integration)
 
-1. Click the button. From 2026.11 on, it opens the Marketplace; on older versions, HACS. When asked whether to add the repository `lars-a/light_wrapper`, confirm with **Add**.
+1. Click the button; it opens the Marketplace. When asked whether to add the repository `lars-a/light_wrapper`, confirm with **Add**.
 2. Open **Light Wrapper**, click **Download** and select the latest version.
 3. Restart Home Assistant.
 
-Without the button, add the repository `https://github.com/lars-a/light_wrapper` (type **Integration**) like this:
-
-* from 2026.11: **Settings → Marketplace → Add via link**
-* before 2026.11: **HACS** → menu (⋮) → **Custom repositories**
-
-Existing HACS installations are moved to the Marketplace automatically when updating to 2026.11, including custom repositories like this one.
+Without the button, add the repository `https://github.com/lars-a/light_wrapper` (type **Integration**) with **Settings → Marketplace → Add via link**.
 
 **Set up the integration**
 
@@ -49,13 +44,13 @@ The integration page lists one entry per light group and the global settings:
 
 **Updates**
 
-New versions appear under **Settings → Updates** and in the Marketplace (before 2026.11: in HACS). Restart Home Assistant after updating.
+New versions appear under **Settings → Updates** and in the Marketplace. Restart Home Assistant after updating.
 
 ### Manual
 
 Copy the folder `custom_components/light_wrapper` to `<config>/custom_components/light_wrapper`, restart Home Assistant and continue with step 4 ("Set up the integration").
 
-Requires Home Assistant 2026.6 or newer.
+Requires Home Assistant 2026.11 or newer. Light Wrapper 0.21 and older also run on 2026.6.
 
 ## What gets created
 
@@ -75,11 +70,12 @@ Each light group gets a device with:
 | `number.<name>_motion_turn_on_below_outdoor` | Motion only turns on below this illuminance outside, in lx (only with an outdoor illuminance sensor) |
 | `number.<name>_motion_turn_off_above_outdoor` | Turns off above this illuminance outside, in lx (only with an outdoor illuminance sensor) |
 | `number.<name>_covers_open_at_least` | How far the covers must be open for the outdoor sensor to count, in % (only with an outdoor sensor and covers) |
-| `binary_sensor.<name>_wake_up_light_active` | On while the wake-up light is running (only with an alarm sensor) |
-| `switch.<name>_wake_up_light` | Pause or resume the wake-up light (only with an alarm sensor, on by default) |
-| `number.<name>_wake_up_duration` | Duration of the wake-up light in min (only with an alarm sensor) |
-| `number.<name>_wake_up_start_brightness` / `_end_brightness` | Start and end brightness of the wake-up light in % (only with an alarm sensor) |
-| `number.<name>_wake_up_start_color_temperature` / `_end_color_temperature` | Start and end color temperature of the wake-up light in K (only with an alarm sensor; unavailable if none of the lights supports color temperature) |
+| `binary_sensor.<name>_wake_up_light_active` | On while the wake-up light is running (only with a wake-up light) |
+| `switch.<name>_wake_up_light` | Pause or resume the wake-up light (only with a wake-up light, on by default) |
+| `number.<name>_wake_up_duration` | Duration of the wake-up light in min (only with a wake-up light) |
+| `number.<name>_wake_up_light_smart_period_brightness` | Brightness at the start of the smart wake-up period in % (only with Sleep as Android) |
+| `number.<name>_wake_up_start_brightness` / `_end_brightness` | Start and end brightness of the wake-up light in % (only with a wake-up light) |
+| `number.<name>_wake_up_start_color_temperature` / `_end_color_temperature` | Start and end color temperature of the wake-up light in K (only with a wake-up light; unavailable if none of the lights supports color temperature) |
 
 Entity IDs depend on the system language of Home Assistant; shown here for English.
 
@@ -150,7 +146,12 @@ In the **Motion control** section of the group's dialog you can pick motion or p
 
 ## Wake-up light
 
-In the **Wake-up light** section of the group's dialog you can pick an **alarm sensor** (`sensor` with device class timestamp, for example the next alarm of the Home Assistant companion app). Without an alarm sensor the group has no wake-up light.
+In the **Wake-up light** section of the group's dialog, **Source** decides where the alarm comes from; the dialog only shows the fields of the selected source, and the settings of the other one are kept.
+
+* **Alarm time sensor** (default): pick a `sensor` with device class timestamp, for example the next alarm of the Home Assistant companion app. Without a sensor the group has no wake-up light.
+* **Sleep as Android**: pick the device of the [Sleep as Android integration](https://www.home-assistant.io/integrations/sleep_as_android/); see below.
+
+The following applies to the alarm time sensor. Sleep as Android shares the values (duration, brightness, color temperature), the person at home, the "Wake-up light" switch and the rules "only when off" and "turning off".
 
 * **Process:** the **duration** (1–60 min, 30 unless set otherwise) before the alarm, the group turns on with the **start brightness** and **start color temperature** and changes step by step (every 15 s, with a transition for lights that support it) to the **end brightness** and **end color temperature**, which it reaches at the alarm time. Afterwards it stays on. The color temperature only goes to lights that support it (limited to their range).
 * **Only when off:** if the group is already on at the start time (for example because you are already awake), the wake-up light does not start. A group that is still on from a previous wake-up counts as off.
@@ -160,9 +161,21 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 * The **"Wake-up light"** switch pauses the wake-up light without changing its settings (for example during holidays): a running wake-up stops, and none starts while it is off. Switched on again during the window, it starts at once. Duration, brightness and color temperature can be changed with their number entities without a reload; a running wake-up continues with the new values.
 * **Restart on a jump of** (optional, 0–60 min): a phone's alarm moves forward when you snooze and only jumps to the next day when you dismiss the alarm. Once the wake-up light has started, a new alarm time that is less than this much later than the previous one is ignored, so snoozing does not restart it. Without this value (0) every new alarm time restarts the wake-up light from the start values.
 
+### With Sleep as Android
+
+Set up the webhook as described in the integration's documentation and enable the events for alarms and the smart wake-up in the app.
+
+* **Smart wake-up period:** Sleep as Android announces it 45 minutes ahead. The **duration** then counts back from the start of the period (45 min at most), where the **brightness at the start of the smart period** (40 %) is reached; from there it goes on to the end values at the alarm time.
+* **No smart alarm** (or the announcement is missing): the wake-up light starts the duration before the alarm, as with a sensor.
+* **Alarm rings:** also when it rings early, the end values are reached within the **transition when the alarm rings** (60 s).
+* **Snoozing:** keep the light going (default), dim it to a brightness of its own or turn it off. When the alarm rings again, it goes to the end values.
+* **Alarm dismissed:** keep the light on (default) or turn it off. Skipping the alarm, or turning it off before it rings, ends the wake-up light too.
+* **Turned off by hand:** the group stays off until this alarm is dismissed, also after snoozing.
+* The wake-up light lasts (`wakeup_active`) until the alarm is dismissed, at most one hour after the last alarm event.
+
 ## Activity
 
-When the motion control switches or the wake-up light starts, Home Assistant's activity list names the reason, for example "motion control: motion at Hallway", "motion control: no motion for 120 s", "motion control: bright enough outside (1600 lx)" or "wake-up light (alarm at 07:00)". The state changes of the group and its lights are attributed to this entry. The texts are German if Home Assistant is set to German, otherwise English. For your own automations there are the matching events `light_wrapper_motion` and `light_wrapper_wakeup`.
+When the motion control switches or the wake-up light starts, Home Assistant's activity list names the reason, for example "motion control: motion at Hallway", "motion control: no motion for 120 s", "motion control: bright enough outside (1600 lx)" "wake-up light (alarm at 07:00)" or, with Sleep as Android, "wake-up light: alarm is ringing", "wake-up light: snoozing" and "wake-up light: alarm dismissed". The state changes of the group and its lights are attributed to this entry. The texts are German if Home Assistant is set to German, otherwise English. For your own automations there are the matching events `light_wrapper_motion` and `light_wrapper_wakeup`.
 
 ## Group state
 
@@ -182,7 +195,7 @@ If a light, sensor, cover or person set in a group is deleted, renamed or disabl
 
 ## Debug logging
 
-To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, missing entities, reloads, decisions of the motion control and the wake-up light), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
+To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, missing entities, reloads, decisions of the motion control and the wake-up light, the events of Sleep as Android), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
 
 ```yaml
 logger:

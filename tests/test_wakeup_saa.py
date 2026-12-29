@@ -12,7 +12,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events, mock_restore_cache
 
 from custom_components.light_wrapper.const import (
     CONF_WAKEUP_ALARM_SENSOR,
@@ -30,6 +30,7 @@ from custom_components.light_wrapper.const import (
     CONF_WAKEUP_SNOOZE_BRIGHTNESS,
     CONF_WAKEUP_SOURCE,
     DOMAIN,
+    EVENT_WAKEUP,
 )
 from custom_components.light_wrapper.wakeup import ATTR_WAKEUP_ACTIVE
 from custom_components.light_wrapper.wakeup_saa import ATTR_WAKEUP_ALARM
@@ -45,6 +46,7 @@ from .conftest import (
     setup_wrapper,
     suggested_values,
 )
+from .test_logbook import _describe
 from .test_wakeup import (  # noqa: F401
     LIGHT,
     TRANSITION,
@@ -389,3 +391,17 @@ async def test_switching_source_keeps_other_settings(hass: HomeAssistant, clock)
     assert data[CONF_WAKEUP_SAA_DEVICE] == device_id
     assert number_entity_id(hass, entry, CONF_WAKEUP_DURATION) is not None
     assert hass.states.get(WRAPPER_ID).state == STATE_OFF
+
+
+async def test_activity_names_the_reason(hass: HomeAssistant, clock, member_calls) -> None:
+    _entry, alarm = await _setup(hass, clock, **{CONF_WAKEUP_SNOOZE: "off"})
+    events = async_capture_events(hass, EVENT_WAKEUP)
+    await _begin(hass, clock, alarm)
+    await _event(hass, clock, ALARM_CLOCK, "alert_start")
+    await _event(hass, clock, ALARM_CLOCK, "snooze_clicked")
+    assert [
+        (entry["name"], entry["message"]) for entry in (_describe(hass, e) for e in events[1:])
+    ] == [
+        ("wake-up light: alarm is ringing", "starts"),
+        ("wake-up light: snoozing", "turns off"),
+    ]
