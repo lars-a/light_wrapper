@@ -46,9 +46,18 @@ Sprache:
 
 Ein Release wird **nur auf ausdrückliche Anweisung** des Nutzers erstellt, nicht von sich aus nach einem Feature oder Fix. Auch die Version im Manifest wird erst im Rahmen eines beauftragten Releases erhöht.
 
-1. `version` in `custom_components/light_wrapper/manifest.json` erhöhen (SemVer).
+**Vorabversionen** (`vX.Y.Z-rc.N`) kommen immer aus dem Entwicklungs-Branch, nicht aus `main`. Nach `main` wird erst übernommen, wenn der Nutzer die Vorabversion getestet hat und zustimmt; der Auftrag für eine Vorabversion ist noch keine Zustimmung.
+
+1. `version` in `custom_components/light_wrapper/manifest.json` auf dem Branch erhöhen (SemVer).
+2. Commit auf dem Branch, pushen und warten, bis „Validate“ grün ist.
+3. `gh release create vX.Y.Z-rc.N --target <branch> --prerelease --title "vX.Y.Z-rc.N" --notes "<changes in English>"`
+
+**Reguläre Releases** entstehen aus `main`:
+
+1. Die getesteten Änderungen nach `main` übernehmen (vorher fragen), `version` im Manifest erhöhen.
 2. Commit auf `main`, pushen und warten, bis „Validate“ grün ist.
 3. `gh release create vX.Y.Z --title "vX.Y.Z" --notes "<changes in English>"`
-4. `.github/workflows/release.yml` setzt die Version aus dem Tag ins Manifest und hängt `light_wrapper.zip` an. Prüfen mit `gh release view vX.Y.Z --json assets`.
+
+Bei beiden setzt `.github/workflows/release.yml` die Version aus dem Tag ins Manifest und hängt `light_wrapper.zip` an. Prüfen mit `gh release view <tag> --json assets`.
 
 Ohne Release sieht HACS keine neue Version. Reine Doku-Änderungen brauchen kein Release. Nach einer Änderung, die HACS-Nutzer betrifft, darf ein Release vorgeschlagen, aber nicht ungefragt erstellt werden.
