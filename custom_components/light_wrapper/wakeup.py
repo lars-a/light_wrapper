@@ -32,9 +32,16 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import STATE_HOME, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    STATE_HOME,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
+    Context,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -49,6 +56,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTR_ALARM,
     CONF_WAKEUP_ALARM_SENSOR,
     CONF_WAKEUP_BRIGHTNESS_END,
     CONF_WAKEUP_BRIGHTNESS_START,
@@ -59,6 +67,7 @@ from .const import (
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
     DEFAULT_WAKEUP_ENABLED,
+    EVENT_WAKEUP,
     FALLBACK_WAKEUP_BRIGHTNESS_END,
     FALLBACK_WAKEUP_BRIGHTNESS_START,
     FALLBACK_WAKEUP_COLOR_TEMP_END,
@@ -158,6 +167,8 @@ class WakeupController:
         # once the wake-up has finished)
         self._lit = False
         self._last_sent: tuple[int, int] | None = None
+        # Context of the running wake-up, shared with its activity entry
+        self._context: Context | None = None
 
     @property
     def active(self) -> bool:
@@ -336,6 +347,7 @@ class WakeupController:
 
     @callback
     def _async_begin(self, *, resume: bool) -> None:
+        assert self._alarm is not None
         entity_id = self._light.entity_id
         if not self._settings.enabled:
             _LOGGER.debug("%s: wake-up light paused, no wake-up", entity_id)
@@ -351,6 +363,11 @@ class WakeupController:
         self._lit = True
         self._seen_on = bool(self._light.is_on)
         self._last_sent = None
+        self._context = Context()
+        data = {ATTR_ENTITY_ID: entity_id, ATTR_ALARM: self._alarm.isoformat()}
+        _LOGGER.debug("%s: firing %s %s", entity_id, EVENT_WAKEUP, data)
+        self._hass.bus.async_fire(EVENT_WAKEUP, data, context=self._context)
+        self._light.async_set_context(self._context)
         self._light.async_write_ha_state()
         self._async_step()
 
@@ -383,6 +400,9 @@ class WakeupController:
         self._step_timer = async_call_later(self._hass, delay, self._async_step)
 
     async def _async_send(self, brightness: int, kelvin: int, transition: float | None) -> None:
+        # The entity forgets a context after a few seconds: set it for every step
+        assert self._context is not None
+        self._light.async_set_context(self._context)
         try:
             await self._light.async_wakeup_step(brightness, kelvin, transition)
         except HomeAssistantError as err:

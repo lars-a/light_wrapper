@@ -160,6 +160,10 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 * Der Schalter **„Lichtwecker“** pausiert den Lichtwecker, ohne seine Einstellungen zu ändern (z. B. im Urlaub): Ein laufender Lichtwecker endet, und solange er aus ist, startet keiner. Wird er während des Zeitfensters wieder eingeschaltet, startet der Lichtwecker sofort. Dauer, Helligkeit und Farbtemperatur lassen sich über ihre Number-Entitäten ohne Neuladen ändern; ein laufender Lichtwecker macht mit den neuen Werten weiter.
 * **Neustart ab Sprung um** (optional, 0–60 min): Der Wecker vom Handy springt beim Schlummern nach hinten und erst beim Abschalten auf den nächsten Tag. Hat der Lichtwecker schon begonnen, wird eine neue Weckzeit, die weniger als diesen Wert nach der vorherigen liegt, ignoriert; Schlummern startet ihn also nicht neu. Ohne diesen Wert (0) startet jede neue Weckzeit den Lichtwecker wieder mit den Startwerten.
 
+## Aktivität
+
+Schaltet die Bewegungssteuerung oder startet der Lichtwecker, nennt die Aktivitätenliste von Home Assistant den Grund, z. B. „Bewegungssteuerung: Bewegung an Flur“, „Bewegungssteuerung: keine Bewegung seit 120 s“, „Bewegungssteuerung: draußen hell genug (1600 lx)“ oder „Lichtwecker (Weckzeit 07:00)“. Die Zustandsänderungen der Gruppe und ihrer Lichter werden diesem Eintrag zugeordnet. Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst englisch. Für eigene Automationen gibt es die zugehörigen Ereignisse `light_wrapper_motion` und `light_wrapper_wakeup`.
+
 ## Zustand der Gruppe
 
 * **An**, sobald mindestens ein Mitglied an ist; **nicht verfügbar**, wenn alle Mitglieder nicht verfügbar sind.

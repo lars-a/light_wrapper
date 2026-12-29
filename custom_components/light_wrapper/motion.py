@@ -48,6 +48,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .const import (
+    ATTR_DELAY,
+    ATTR_ILLUMINANCE,
+    ATTR_REASON,
+    ATTR_SENSORS,
     AUTO_OFF_WINDOW,
     CONF_COVER_MIN_POSITION,
     CONF_COVERS,
@@ -60,12 +64,16 @@ from .const import (
     CONF_OUTDOOR_ON,
     CONF_OUTDOOR_SENSOR,
     DEFAULT_MOTION_ENABLED,
+    EVENT_MOTION,
     FALLBACK_COVER_MIN_POSITION,
     FALLBACK_ILLUMINANCE_ON,
     FALLBACK_OUTDOOR_OFF,
     FALLBACK_OUTDOOR_ON,
     FALLBACK_MOTION_OFF_DELAY,
     ILLUMINANCE_SETTLE_TIME,
+    REASON_BRIGHT,
+    REASON_MOTION,
+    REASON_NO_MOTION,
 )
 
 if TYPE_CHECKING:
@@ -287,10 +295,16 @@ class MotionController:
                 return
             _LOGGER.debug("%s: motion and dark enough, turning on", entity_id)
             self._auto_on = True
-            self._async_run(SERVICE_TURN_ON)
+            sensors = [s for s in self._settings.sensors if self._hass.states.is_state(s, STATE_ON)]
+            self._async_run(SERVICE_TURN_ON, {ATTR_REASON: REASON_MOTION, ATTR_SENSORS: sensors})
         elif is_on and self._auto_on and self._is_bright():
             _LOGGER.debug("%s: bright enough during motion, turning off", entity_id)
-            self._async_turn_off()
+            self._async_turn_off(
+                {
+                    ATTR_REASON: REASON_BRIGHT,
+                    ATTR_ILLUMINANCE: self._outdoor_illuminance(log=False),
+                }
+            )
 
     def _motion(self) -> bool:
         return any(
@@ -407,7 +421,7 @@ class MotionController:
                 and not self._motion()
             ):
                 _LOGGER.debug("%s: no motion for %s s, turning off", self._light.entity_id, delay)
-                self._async_turn_off()
+                self._async_turn_off({ATTR_REASON: REASON_NO_MOTION, ATTR_DELAY: delay})
 
         self._off_timer = async_call_later(self._hass, delay, _expired)
 
@@ -419,26 +433,32 @@ class MotionController:
             self._off_timer = None
 
     @callback
-    def _async_turn_off(self) -> None:
+    def _async_turn_off(self, reason: dict[str, Any]) -> None:
         self._auto_off_at = _monotonic()
-        self._async_run(SERVICE_TURN_OFF)
+        self._async_run(SERVICE_TURN_OFF, reason)
 
     @callback
-    def _async_run(self, service: str) -> None:
+    def _async_run(self, service: str, reason: dict[str, Any]) -> None:
         """Start a command; no further decisions until it is done."""
         self._pending = True
         # Not eager: at setup the light entity is still being added
-        self._hass.async_create_task(self._async_command(service), eager_start=False)
+        self._hass.async_create_task(self._async_command(service, reason), eager_start=False)
 
-    async def _async_command(self, service: str) -> None:
+    async def _async_command(self, service: str, reason: dict[str, Any]) -> None:
         """Call the group light itself, so its defaults and transitions apply."""
+        # The event and the call share the context: the activity list then
+        # shows the reason as the cause
+        context = Context()
+        data = {ATTR_ENTITY_ID: self._light.entity_id, **reason}
+        _LOGGER.debug("%s: firing %s %s", self._light.entity_id, EVENT_MOTION, data)
+        self._hass.bus.async_fire(EVENT_MOTION, data, context=context)
         try:
             await self._hass.services.async_call(
                 LIGHT_DOMAIN,
                 service,
                 {ATTR_ENTITY_ID: self._light.entity_id},
                 blocking=True,
-                context=Context(),
+                context=context,
             )
         except HomeAssistantError as err:
             _LOGGER.warning(

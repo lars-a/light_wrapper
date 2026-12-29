@@ -160,6 +160,10 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 * The **"Wake-up light"** switch pauses the wake-up light without changing its settings (for example during holidays): a running wake-up stops, and none starts while it is off. Switched on again during the window, it starts at once. Duration, brightness and color temperature can be changed with their number entities without a reload; a running wake-up continues with the new values.
 * **Restart on a jump of** (optional, 0–60 min): a phone's alarm moves forward when you snooze and only jumps to the next day when you dismiss the alarm. Once the wake-up light has started, a new alarm time that is less than this much later than the previous one is ignored, so snoozing does not restart it. Without this value (0) every new alarm time restarts the wake-up light from the start values.
 
+## Activity
+
+When the motion control switches or the wake-up light starts, Home Assistant's activity list names the reason, for example "motion control: motion at Hallway", "motion control: no motion for 120 s", "motion control: bright enough outside (1600 lx)" or "wake-up light (alarm at 07:00)". The state changes of the group and its lights are attributed to this entry. The texts are German if Home Assistant is set to German, otherwise English. For your own automations there are the matching events `light_wrapper_motion` and `light_wrapper_wakeup`.
+
 ## Group state
 
 * **On** as soon as at least one member is on; **unavailable** if all members are unavailable.

@@ -167,3 +167,15 @@ FALLBACK_WAKEUP_COLOR_TEMP_END = 4000
 # Seconds between two steps of the wake-up light (each step is sent with a
 # transition of this length to members that support transitions)
 WAKEUP_STEP_INTERVAL = 15
+
+# Events that tell the activity list why a group was switched (see logbook.py)
+EVENT_MOTION = f"{DOMAIN}_motion"
+EVENT_WAKEUP = f"{DOMAIN}_wakeup"
+ATTR_REASON = "reason"
+ATTR_SENSORS = "sensors"
+ATTR_DELAY = "delay"
+ATTR_ILLUMINANCE = "illuminance"
+ATTR_ALARM = "alarm"
+REASON_MOTION = "motion"
+REASON_NO_MOTION = "no_motion"
+REASON_BRIGHT = "bright"
