@@ -321,7 +321,7 @@
   "issues": {
     "missing_entities": {
       "title": "Lichtgruppe „{group}“: Entitäten fehlen",
-      "description": "Diese in der Lichtgruppe „{group}“ eingestellten Entitäten gibt es nicht mehr (gelöscht oder umbenannt) oder sie sind deaktiviert:\n\n{entities}\n\nBearbeite die Gruppe am Eintrag „Lichtgruppen“ und entferne oder ersetze sie, oder stelle die Entitäten wieder her. Die Meldung verschwindet dann von selbst."
+      "description": "Diese in der Lichtgruppe „{group}“ eingestellten Entitäten gibt es nicht mehr (gelöscht oder umbenannt) oder sie sind deaktiviert:\n\n{entities}\n\nBearbeite die Gruppe am Eintrag [Lichtgruppen]({link}) und entferne oder ersetze sie, oder stelle die Entitäten wieder her. Die Meldung verschwindet dann von selbst."
     }
   },
   "services": {

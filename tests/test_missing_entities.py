@@ -172,3 +172,11 @@ async def test_issue_names_the_area(hass: HomeAssistant) -> None:
     dr.async_get(hass).async_update_device(device.id, area_id=None)
     await hass.async_block_till_done()
     assert label() == "Wohnzimmer"
+
+
+async def test_issue_links_to_the_groups_entry(hass: HomeAssistant) -> None:
+    entry = await setup_wrapper(hass, ["light.decke"])
+
+    assert _issue(hass, group_id(entry)).translation_placeholders["link"] == (
+        f"/config/integrations/integration/light_wrapper#config_entry={entry.entry_id}"
+    )

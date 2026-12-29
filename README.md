@@ -175,7 +175,7 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 
 ## Missing entities
 
-If a light, sensor, cover or person set in a group is deleted, renamed or disabled, an issue appears under **Settings → Repairs**, one per group, naming the group and its area and listing those entities. Edit the group or restore the entities; the issue then disappears by itself. Entities that are only unavailable (for example a light switched off at the wall) are not reported, and neither are groups whose device is disabled.
+If a light, sensor, cover or person set in a group is deleted, renamed or disabled, an issue appears under **Settings → Repairs**, one per group, naming the group and its area and listing those entities, with a link to the integration's page. Edit the group or restore the entities; the issue then disappears by itself. Entities that are only unavailable (for example a light switched off at the wall) are not reported, and neither are groups whose device is disabled.
 
 ## Debug logging
 

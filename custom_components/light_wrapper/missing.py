@@ -92,6 +92,9 @@ def async_check_missing(
         placeholders = {
             "group": _group_label(hass, entry, subentry_id, subentry.title),
             "entities": "\n".join(f"- `{entity_id}`" for entity_id in missing),
+            # The frontend has no link to the dialog of a single group; this one
+            # highlights the "Light groups" entry on the integration's page
+            "link": f"/config/integrations/integration/{DOMAIN}#config_entry={entry.entry_id}",
         }
         previous = issue_registry.async_get_issue(DOMAIN, issue_id)
         if previous is None or previous.translation_placeholders != placeholders:

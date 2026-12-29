@@ -175,7 +175,7 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 
 ## Fehlende Entitäten
 
-Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt ist, gelöscht, umbenannt oder deaktiviert, erscheint unter **Einstellungen → Reparaturen** eine Meldung, je Gruppe eine, mit Name und Bereich der Gruppe und diesen Entitäten. Bearbeite die Gruppe oder stelle die Entitäten wieder her; die Meldung verschwindet dann von selbst. Entitäten, die nur nicht verfügbar sind (z. B. ein am Wandschalter ausgeschaltetes Licht), werden nicht gemeldet, ebenso wenig Gruppen, deren Gerät deaktiviert ist.
+Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt ist, gelöscht, umbenannt oder deaktiviert, erscheint unter **Einstellungen → Reparaturen** eine Meldung, je Gruppe eine, mit Name und Bereich der Gruppe und diesen Entitäten sowie einem Link zur Seite der Integration. Bearbeite die Gruppe oder stelle die Entitäten wieder her; die Meldung verschwindet dann von selbst. Entitäten, die nur nicht verfügbar sind (z. B. ein am Wandschalter ausgeschaltetes Licht), werden nicht gemeldet, ebenso wenig Gruppen, deren Gerät deaktiviert ist.
 
 ## Debug-Protokollierung
 
