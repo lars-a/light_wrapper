@@ -9,6 +9,7 @@ from homeassistant.const import ATTR_ICON, CONF_ENTITIES
 from homeassistant.core import HomeAssistant
 
 from custom_components.light_wrapper.const import (
+    DOMAIN,
     CONF_ICON_OFF,
     CONF_ICON_ON,
 )

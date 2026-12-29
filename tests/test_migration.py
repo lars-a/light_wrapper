@@ -24,9 +24,9 @@ from .conftest import find_device, group_by_title, group_entries, group_id, set_
 
 
 async def test_groups_get_their_own_entry(hass: HomeAssistant) -> None:
-    set_member(hass, "light.decke")
     registry = er.async_get(hass)
     registry.async_get_or_create("light", "test", "decke", suggested_object_id="decke")
+    set_member(hass, "light.decke")
     global_entry = MockConfigEntry(
         domain=DOMAIN, unique_id=ENTRY_TYPE_GLOBAL, data={CONF_ENTRY_TYPE: ENTRY_TYPE_GLOBAL}
     )
