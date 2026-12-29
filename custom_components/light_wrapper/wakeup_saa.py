@@ -39,7 +39,11 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
 
 from . import wakeup
 from .const import (
@@ -560,8 +564,9 @@ class SleepAsAndroidWakeupController(WakeupController):
             self._timeout_timer = None
             self._async_end_session("no alarm event anymore")
 
-        delay = max(timedelta(0), since + SESSION_TIMEOUT - wakeup._utcnow())
-        self._timeout_timer = async_call_later(self._hass, delay.total_seconds(), _timeout)
+        self._timeout_timer = async_track_point_in_utc_time(
+            self._hass, _timeout, since + SESSION_TIMEOUT
+        )
 
     @callback
     def _async_cancel_timeout(self) -> None:
