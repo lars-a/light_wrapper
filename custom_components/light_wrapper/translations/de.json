@@ -84,26 +84,40 @@
           },
           "wakeup": {
             "name": "Lichtwecker",
-            "description": "Optional. Macht die Gruppe vor einer Weckzeit langsam heller: Über die Dauer vor dem Alarm geht sie von Start- zu End-Helligkeit und -Farbtemperatur und bleibt danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker.",
+            "description": "Optional. Macht die Gruppe vor einem Wecker langsam heller und lässt sie danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker. Als Quelle dient ein Weckzeit-Sensor oder Sleep as Android, das die smarte Weckphase, Klingeln und Schlummern meldet.",
             "data": {
+              "wakeup_source": "Quelle",
               "wakeup_alarm_sensor": "Weckzeit-Sensor",
               "wakeup_restart_jump": "Neustart ab Sprung um",
+              "wakeup_saa_device": "Sleep-as-Android-Gerät",
               "wakeup_person": "Person zu Hause",
               "wakeup_duration": "Dauer",
               "wakeup_brightness_start": "Start-Helligkeit",
+              "wakeup_brightness_window": "Helligkeit zu Beginn der smarten Phase",
               "wakeup_brightness_end": "End-Helligkeit",
               "wakeup_color_temp_start": "Start-Farbtemperatur",
-              "wakeup_color_temp_end": "End-Farbtemperatur"
+              "wakeup_color_temp_end": "End-Farbtemperatur",
+              "wakeup_ring_transition": "Übergang beim Klingeln",
+              "wakeup_snooze": "Beim Schlummern",
+              "wakeup_snooze_brightness": "Helligkeit beim Schlummern",
+              "wakeup_dismiss": "Beim Beenden des Weckers"
             },
             "data_description": {
+              "wakeup_source": "Woher die Weckzeit kommt.",
               "wakeup_alarm_sensor": "Leer: kein Lichtwecker. Sensor mit Zeitstempel, z. B. der nächste Wecker aus der Companion-App.",
               "wakeup_restart_jump": "0: Jede neue Weckzeit startet den Lichtwecker neu. Sonst: Springt die Weckzeit nach dem Start um weniger als diesen Wert nach hinten (Schlummern), läuft der Lichtwecker nicht neu an; erst ein größerer Sprung (z. B. auf den nächsten Tag) plant ihn neu.",
+              "wakeup_saa_device": "Gerät der Integration Sleep as Android.",
               "wakeup_person": "Optional. Der Lichtwecker startet nur, wenn diese Person zu Hause ist (Zustand „home“ bzw. „an“).",
-              "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker.",
+              "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker; bei Sleep as Android mit smartem Wecker so lange vor Beginn der smarten Phase (höchstens 45 min).",
               "wakeup_brightness_start": "Helligkeit zu Beginn.",
+              "wakeup_brightness_window": "Wird erreicht, wenn die smarte Weckphase beginnt; danach geht es bis zur End-Helligkeit weiter.",
               "wakeup_brightness_end": "Helligkeit zur Weckzeit.",
               "wakeup_color_temp_start": "Farbtemperatur zu Beginn; nur an Lichter, die Farbtemperatur unterstützen.",
-              "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen."
+              "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen.",
+              "wakeup_ring_transition": "So schnell werden die Endwerte erreicht, sobald der Wecker klingelt.",
+              "wakeup_snooze": "Was beim Schlummern passiert. Klingelt der Wecker wieder, geht das Licht auf die Endwerte.",
+              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt.",
+              "wakeup_dismiss": "Was passiert, wenn der Wecker beendet wird."
             }
           }
         }
@@ -114,7 +128,8 @@
       "motion_sensor_required": "Für Lichtsensoren und Rollos ist mindestens ein Bewegungsmelder nötig.",
       "illuminance_thresholds": "„Ausschalten über (außen)“ muss größer als „Einschalten unter (außen)“ sein.",
       "wakeup_sensor_required": "Für eine Person ist ein Weckzeit-Sensor nötig.",
-      "covers_need_outdoor_sensor": "Rollos wirken nur auf den Außensensor. Bitte einen Lichtsensor außen auswählen."
+      "covers_need_outdoor_sensor": "Rollos wirken nur auf den Außensensor. Bitte einen Lichtsensor außen auswählen.",
+      "wakeup_device_required": "Für Sleep as Android bitte ein Gerät auswählen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet."
@@ -211,26 +226,40 @@
           },
           "wakeup": {
             "name": "Lichtwecker",
-            "description": "Optional. Macht die Gruppe vor einer Weckzeit langsam heller: Über die Dauer vor dem Alarm geht sie von Start- zu End-Helligkeit und -Farbtemperatur und bleibt danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker.",
+            "description": "Optional. Macht die Gruppe vor einem Wecker langsam heller und lässt sie danach an. Startet nur, wenn die Gruppe zu Beginn aus ist; Ausschalten beendet den Lichtwecker. Als Quelle dient ein Weckzeit-Sensor oder Sleep as Android, das die smarte Weckphase, Klingeln und Schlummern meldet.",
             "data": {
+              "wakeup_source": "Quelle",
               "wakeup_alarm_sensor": "Weckzeit-Sensor",
               "wakeup_restart_jump": "Neustart ab Sprung um",
+              "wakeup_saa_device": "Sleep-as-Android-Gerät",
               "wakeup_person": "Person zu Hause",
               "wakeup_duration": "Dauer",
               "wakeup_brightness_start": "Start-Helligkeit",
+              "wakeup_brightness_window": "Helligkeit zu Beginn der smarten Phase",
               "wakeup_brightness_end": "End-Helligkeit",
               "wakeup_color_temp_start": "Start-Farbtemperatur",
-              "wakeup_color_temp_end": "End-Farbtemperatur"
+              "wakeup_color_temp_end": "End-Farbtemperatur",
+              "wakeup_ring_transition": "Übergang beim Klingeln",
+              "wakeup_snooze": "Beim Schlummern",
+              "wakeup_snooze_brightness": "Helligkeit beim Schlummern",
+              "wakeup_dismiss": "Beim Beenden des Weckers"
             },
             "data_description": {
+              "wakeup_source": "Woher die Weckzeit kommt.",
               "wakeup_alarm_sensor": "Leer: kein Lichtwecker. Sensor mit Zeitstempel, z. B. der nächste Wecker aus der Companion-App.",
               "wakeup_restart_jump": "0: Jede neue Weckzeit startet den Lichtwecker neu. Sonst: Springt die Weckzeit nach dem Start um weniger als diesen Wert nach hinten (Schlummern), läuft der Lichtwecker nicht neu an; erst ein größerer Sprung (z. B. auf den nächsten Tag) plant ihn neu.",
+              "wakeup_saa_device": "Gerät der Integration Sleep as Android.",
               "wakeup_person": "Optional. Der Lichtwecker startet nur, wenn diese Person zu Hause ist (Zustand „home“ bzw. „an“).",
-              "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker.",
+              "wakeup_duration": "So lange vor der Weckzeit beginnt der Lichtwecker; bei Sleep as Android mit smartem Wecker so lange vor Beginn der smarten Phase (höchstens 45 min).",
               "wakeup_brightness_start": "Helligkeit zu Beginn.",
+              "wakeup_brightness_window": "Wird erreicht, wenn die smarte Weckphase beginnt; danach geht es bis zur End-Helligkeit weiter.",
               "wakeup_brightness_end": "Helligkeit zur Weckzeit.",
               "wakeup_color_temp_start": "Farbtemperatur zu Beginn; nur an Lichter, die Farbtemperatur unterstützen.",
-              "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen."
+              "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen.",
+              "wakeup_ring_transition": "So schnell werden die Endwerte erreicht, sobald der Wecker klingelt.",
+              "wakeup_snooze": "Was beim Schlummern passiert. Klingelt der Wecker wieder, geht das Licht auf die Endwerte.",
+              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt.",
+              "wakeup_dismiss": "Was passiert, wenn der Wecker beendet wird."
             }
           }
         }
@@ -241,7 +270,8 @@
       "motion_sensor_required": "Für Lichtsensoren und Rollos ist mindestens ein Bewegungsmelder nötig.",
       "illuminance_thresholds": "„Ausschalten über (außen)“ muss größer als „Einschalten unter (außen)“ sein.",
       "wakeup_sensor_required": "Für eine Person ist ein Weckzeit-Sensor nötig.",
-      "covers_need_outdoor_sensor": "Rollos wirken nur auf den Außensensor. Bitte einen Lichtsensor außen auswählen."
+      "covers_need_outdoor_sensor": "Rollos wirken nur auf den Außensensor. Bitte einen Lichtsensor außen auswählen.",
+      "wakeup_device_required": "Für Sleep as Android bitte ein Gerät auswählen."
     }
   },
   "device": {
@@ -297,6 +327,9 @@
       },
       "cover_min_position": {
         "name": "Rollos mindestens offen"
+      },
+      "wakeup_brightness_window": {
+        "name": "Lichtwecker Helligkeit smarte Phase"
       }
     },
     "switch": {
@@ -338,6 +371,27 @@
           "name": "Übergangszeit beim Ausschalten",
           "description": "Eigene Übergangszeit der Gruppe beim Ausschalten in s."
         }
+      }
+    }
+  },
+  "selector": {
+    "wakeup_source": {
+      "options": {
+        "sensor": "Weckzeit-Sensor",
+        "sleep_as_android": "Sleep as Android"
+      }
+    },
+    "wakeup_snooze": {
+      "options": {
+        "keep": "Licht weiterlaufen lassen",
+        "dim": "Dimmen",
+        "off": "Ausschalten"
+      }
+    },
+    "wakeup_dismiss": {
+      "options": {
+        "keep": "Licht anlassen",
+        "off": "Licht ausschalten"
       }
     }
   }

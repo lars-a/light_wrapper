@@ -17,7 +17,10 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_ENTITIES, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import section
+from homeassistant.data_entry_flow import (
+    Optional as VisibleOptional,
+    section,
+)
 from homeassistant.helpers import entity_registry as er, selector
 
 from . import (
@@ -92,6 +95,27 @@ from .const import (
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
     CONF_WAKEUP_SECTION,
+    CONF_WAKEUP_BRIGHTNESS_WINDOW,
+    CONF_WAKEUP_DISMISS,
+    CONF_WAKEUP_RING_TRANSITION,
+    CONF_WAKEUP_SAA_DEVICE,
+    CONF_WAKEUP_SNOOZE,
+    CONF_WAKEUP_SNOOZE_BRIGHTNESS,
+    CONF_WAKEUP_SOURCE,
+    FALLBACK_WAKEUP_BRIGHTNESS_WINDOW,
+    FALLBACK_WAKEUP_RING_TRANSITION,
+    FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS,
+    MAX_WAKEUP_RING_TRANSITION,
+    SAA_DOMAIN,
+    WAKEUP_ACTION_DIM,
+    WAKEUP_ACTION_KEEP,
+    WAKEUP_DISMISS_ACTIONS,
+    WAKEUP_SAA_KEYS,
+    WAKEUP_SENSOR_KEYS,
+    WAKEUP_SNOOZE_ACTIONS,
+    WAKEUP_SOURCE_SAA,
+    WAKEUP_SOURCE_SENSOR,
+    WAKEUP_SOURCES,
     FALLBACK_WAKEUP_BRIGHTNESS_END,
     FALLBACK_WAKEUP_BRIGHTNESS_START,
     FALLBACK_WAKEUP_COLOR_TEMP_END,
@@ -104,6 +128,7 @@ from .const import (
     WAKEUP_PERSON_DOMAINS,
 )
 from .entity import clamp, color_temp_range
+from .wakeup import wakeup_settings_from_options
 
 # Toggles that decide whether a default is used (they are not stored)
 CONF_USE_DEFAULT_BRIGHTNESS = "use_default_brightness"
@@ -205,17 +230,40 @@ def _slider(low: float, high: float, step: float, unit: str) -> selector.NumberS
     )
 
 
+def _choice(translation_key: str, options: list[str]) -> selector.SelectSelector:
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            translation_key=translation_key,
+            mode=selector.SelectSelectorMode.LIST,
+        )
+    )
+
+
 def _wakeup_schema(color_temp_bounds: tuple[int, int]) -> vol.Schema:
-    """Fields of the wake-up light section."""
+    """Fields of the wake-up light section; those of the other source are hidden."""
     brightness = _slider(MIN_BRIGHTNESS_PCT, MAX_BRIGHTNESS_PCT, 1, "%")
     color_temp = _slider(color_temp_bounds[0], color_temp_bounds[1], 50, "K")
+    sensor_only = {"field": CONF_WAKEUP_SOURCE, "value": WAKEUP_SOURCE_SENSOR}
+    saa_only = {"field": CONF_WAKEUP_SOURCE, "value": WAKEUP_SOURCE_SAA}
     return vol.Schema(
         {
-            vol.Optional(CONF_WAKEUP_ALARM_SENSOR): selector.EntitySelector(
+            # The default also decides the visibility if nothing is submitted
+            vol.Optional(CONF_WAKEUP_SOURCE, default=WAKEUP_SOURCE_SENSOR): _choice(
+                CONF_WAKEUP_SOURCE, WAKEUP_SOURCES
+            ),
+            VisibleOptional(
+                CONF_WAKEUP_ALARM_SENSOR, visible=sensor_only
+            ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="timestamp")
             ),
-            vol.Optional(CONF_WAKEUP_RESTART_JUMP): _slider(
+            VisibleOptional(CONF_WAKEUP_RESTART_JUMP, visible=sensor_only): _slider(
                 MIN_WAKEUP_RESTART_JUMP, MAX_WAKEUP_RESTART_JUMP, 1, "min"
+            ),
+            VisibleOptional(CONF_WAKEUP_SAA_DEVICE, visible=saa_only): selector.DeviceSelector(
+                selector.DeviceSelectorConfig(
+                    filter=selector.DeviceFilterSelectorConfig(integration=SAA_DOMAIN)
+                )
             ),
             vol.Optional(CONF_WAKEUP_PERSON): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=WAKEUP_PERSON_DOMAINS)
@@ -224,9 +272,23 @@ def _wakeup_schema(color_temp_bounds: tuple[int, int]) -> vol.Schema:
                 MIN_WAKEUP_DURATION, MAX_WAKEUP_DURATION, 1, "min"
             ),
             vol.Optional(CONF_WAKEUP_BRIGHTNESS_START): brightness,
+            VisibleOptional(CONF_WAKEUP_BRIGHTNESS_WINDOW, visible=saa_only): brightness,
             vol.Optional(CONF_WAKEUP_BRIGHTNESS_END): brightness,
             vol.Optional(CONF_WAKEUP_COLOR_TEMP_START): color_temp,
             vol.Optional(CONF_WAKEUP_COLOR_TEMP_END): color_temp,
+            VisibleOptional(CONF_WAKEUP_RING_TRANSITION, visible=saa_only): _slider(
+                0, MAX_WAKEUP_RING_TRANSITION, 5, "s"
+            ),
+            VisibleOptional(
+                CONF_WAKEUP_SNOOZE, default=WAKEUP_ACTION_KEEP, visible=saa_only
+            ): _choice(CONF_WAKEUP_SNOOZE, WAKEUP_SNOOZE_ACTIONS),
+            VisibleOptional(
+                CONF_WAKEUP_SNOOZE_BRIGHTNESS,
+                visible=[saa_only, {"field": CONF_WAKEUP_SNOOZE, "value": WAKEUP_ACTION_DIM}],
+            ): brightness,
+            VisibleOptional(
+                CONF_WAKEUP_DISMISS, default=WAKEUP_ACTION_KEEP, visible=saa_only
+            ): _choice(CONF_WAKEUP_DISMISS, WAKEUP_DISMISS_ACTIONS),
         }
     )
 
@@ -400,6 +462,18 @@ def _group_form_values(
         if options.get(key):
             values[key] = options[key]
     values.update({
+        CONF_WAKEUP_SOURCE: options.get(CONF_WAKEUP_SOURCE, WAKEUP_SOURCE_SENSOR),
+        CONF_WAKEUP_BRIGHTNESS_WINDOW: options.get(
+            CONF_WAKEUP_BRIGHTNESS_WINDOW, FALLBACK_WAKEUP_BRIGHTNESS_WINDOW
+        ),
+        CONF_WAKEUP_RING_TRANSITION: options.get(
+            CONF_WAKEUP_RING_TRANSITION, FALLBACK_WAKEUP_RING_TRANSITION
+        ),
+        CONF_WAKEUP_SNOOZE: options.get(CONF_WAKEUP_SNOOZE, WAKEUP_ACTION_KEEP),
+        CONF_WAKEUP_SNOOZE_BRIGHTNESS: options.get(
+            CONF_WAKEUP_SNOOZE_BRIGHTNESS, FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS
+        ),
+        CONF_WAKEUP_DISMISS: options.get(CONF_WAKEUP_DISMISS, WAKEUP_ACTION_KEEP),
         CONF_WAKEUP_RESTART_JUMP: options.get(CONF_WAKEUP_RESTART_JUMP, 0),
         CONF_WAKEUP_DURATION: options.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION),
         CONF_WAKEUP_BRIGHTNESS_START: options.get(
@@ -417,7 +491,7 @@ def _group_form_values(
             color_temp_bounds,
         ),
     })
-    for key in (CONF_WAKEUP_ALARM_SENSOR, CONF_WAKEUP_PERSON):
+    for key in (CONF_WAKEUP_ALARM_SENSOR, CONF_WAKEUP_SAA_DEVICE, CONF_WAKEUP_PERSON):
         if options.get(key):
             values[key] = options[key]
     return _nest(values)
@@ -428,17 +502,40 @@ def _wakeup_options(
 ) -> tuple[dict[str, Any], str | None]:
     """Convert the wake-up fields (flat form values) to settings; returns (settings, error).
 
-    Without an alarm sensor nothing is stored. The restart jump and the person
-    are only stored when set; the color temperatures are limited to the common
-    range of the lights.
+    Only the fields of the selected source are taken. Without an alarm sensor
+    nothing is stored; Sleep as Android needs a device. The restart jump and
+    the person are only stored when set, the source only if it is not the
+    sensor; the color temperatures are limited to the common range of the
+    lights.
     """
-    sensor = wakeup.get(CONF_WAKEUP_ALARM_SENSOR) or None
+    source = wakeup.get(CONF_WAKEUP_SOURCE, WAKEUP_SOURCE_SENSOR)
     person = wakeup.get(CONF_WAKEUP_PERSON) or None
-    if not sensor:
-        return {}, "wakeup_sensor_required" if person else None
+    options: dict[str, Any] = {}
+    if source == WAKEUP_SOURCE_SAA:
+        if not (device := wakeup.get(CONF_WAKEUP_SAA_DEVICE) or None):
+            return {}, "wakeup_device_required"
+        options[CONF_WAKEUP_SOURCE] = source
+        options[CONF_WAKEUP_SAA_DEVICE] = device
+        options[CONF_WAKEUP_BRIGHTNESS_WINDOW] = int(
+            wakeup.get(CONF_WAKEUP_BRIGHTNESS_WINDOW, FALLBACK_WAKEUP_BRIGHTNESS_WINDOW)
+        )
+        options[CONF_WAKEUP_RING_TRANSITION] = int(
+            wakeup.get(CONF_WAKEUP_RING_TRANSITION, FALLBACK_WAKEUP_RING_TRANSITION)
+        )
+        options[CONF_WAKEUP_SNOOZE] = snooze = wakeup.get(CONF_WAKEUP_SNOOZE, WAKEUP_ACTION_KEEP)
+        if snooze == WAKEUP_ACTION_DIM:
+            options[CONF_WAKEUP_SNOOZE_BRIGHTNESS] = int(
+                wakeup.get(CONF_WAKEUP_SNOOZE_BRIGHTNESS, FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS)
+            )
+        options[CONF_WAKEUP_DISMISS] = wakeup.get(CONF_WAKEUP_DISMISS, WAKEUP_ACTION_KEEP)
+    else:
+        if not (sensor := wakeup.get(CONF_WAKEUP_ALARM_SENSOR) or None):
+            return {}, "wakeup_sensor_required" if person else None
+        options[CONF_WAKEUP_ALARM_SENSOR] = sensor
+        if jump := int(wakeup.get(CONF_WAKEUP_RESTART_JUMP) or 0):
+            options[CONF_WAKEUP_RESTART_JUMP] = jump
 
-    options: dict[str, Any] = {
-        CONF_WAKEUP_ALARM_SENSOR: sensor,
+    options.update({
         CONF_WAKEUP_DURATION: int(wakeup.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION)),
         CONF_WAKEUP_BRIGHTNESS_START: int(
             wakeup.get(CONF_WAKEUP_BRIGHTNESS_START, FALLBACK_WAKEUP_BRIGHTNESS_START)
@@ -454,12 +551,20 @@ def _wakeup_options(
             int(wakeup.get(CONF_WAKEUP_COLOR_TEMP_END, FALLBACK_WAKEUP_COLOR_TEMP_END)),
             color_temp_bounds,
         ),
-    }
-    if jump := int(wakeup.get(CONF_WAKEUP_RESTART_JUMP) or 0):
-        options[CONF_WAKEUP_RESTART_JUMP] = jump
+    })
     if person:
         options[CONF_WAKEUP_PERSON] = person
     return options, None
+
+
+def _keep_other_source(options: dict[str, Any], previous: Mapping[str, Any]) -> None:
+    """Keep the settings of the source that is not selected (its fields are hidden)."""
+    if wakeup_settings_from_options(options) is None:
+        return
+    saa = options.get(CONF_WAKEUP_SOURCE) == WAKEUP_SOURCE_SAA
+    for key in WAKEUP_SENSOR_KEYS if saa else WAKEUP_SAA_KEYS:
+        if key in previous:
+            options[key] = previous[key]
 
 
 def _motion_options(motion: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
@@ -674,8 +779,9 @@ class LightWrapperOptionsFlow(OptionsFlow):
                 # are not part of the dialog
                 if CONF_MOTION_ENABLED in entry.options and CONF_MOTION_SENSORS in options:
                     options[CONF_MOTION_ENABLED] = entry.options[CONF_MOTION_ENABLED]
-                if CONF_WAKEUP_ENABLED in entry.options and CONF_WAKEUP_ALARM_SENSOR in options:
+                if CONF_WAKEUP_ENABLED in entry.options and wakeup_settings_from_options(options):
                     options[CONF_WAKEUP_ENABLED] = entry.options[CONF_WAKEUP_ENABLED]
+                _keep_other_source(options, entry.options)
                 if CONF_AREA in entry.options:
                     options[CONF_AREA] = entry.options[CONF_AREA]
                 # Name and settings at once, so the entry is updated only once
@@ -699,7 +805,7 @@ class LightWrapperOptionsFlow(OptionsFlow):
                         [own_entity] if own_entity else [],
                         bounds,
                         motion_collapsed=not entry.options.get(CONF_MOTION_SENSORS),
-                        wakeup_collapsed=not entry.options.get(CONF_WAKEUP_ALARM_SENSOR),
+                        wakeup_collapsed=wakeup_settings_from_options(entry.options) is None,
                     ),
                 ),
                 user_input or _group_form_values(entry.options, bounds),

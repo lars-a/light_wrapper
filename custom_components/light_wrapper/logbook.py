@@ -33,8 +33,12 @@ from .const import (
     EVENT_MOTION,
     EVENT_WAKEUP,
     REASON_BRIGHT,
+    REASON_DISMISS,
     REASON_MOTION,
     REASON_NO_MOTION,
+    REASON_RING,
+    REASON_SNOOZE_DIM,
+    REASON_SNOOZE_OFF,
 )
 
 TEXTS = {
@@ -43,6 +47,11 @@ TEXTS = {
         REASON_NO_MOTION: "motion control: no motion for {delay} s",
         REASON_BRIGHT: "motion control: bright enough outside ({illuminance} lx)",
         "wakeup": "wake-up light (alarm at {alarm})",
+        f"wakeup_{REASON_RING}": "wake-up light: alarm is ringing",
+        f"wakeup_{REASON_SNOOZE_DIM}": "wake-up light: snoozing",
+        f"wakeup_{REASON_SNOOZE_OFF}": "wake-up light: snoozing",
+        f"wakeup_{REASON_DISMISS}": "wake-up light: alarm dismissed",
+        "dims": "dims",
         "turns_on": "turns on",
         "turns_off": "turns off",
         "starts": "starts",
@@ -52,6 +61,11 @@ TEXTS = {
         REASON_NO_MOTION: "Bewegungssteuerung: keine Bewegung seit {delay} s",
         REASON_BRIGHT: "Bewegungssteuerung: draußen hell genug ({illuminance} lx)",
         "wakeup": "Lichtwecker (Weckzeit {alarm})",
+        f"wakeup_{REASON_RING}": "Lichtwecker: Wecker klingelt",
+        f"wakeup_{REASON_SNOOZE_DIM}": "Lichtwecker: Schlummern",
+        f"wakeup_{REASON_SNOOZE_OFF}": "Lichtwecker: Schlummern",
+        f"wakeup_{REASON_DISMISS}": "Lichtwecker: Wecker beendet",
+        "dims": "dimmt",
         "turns_on": "schaltet ein",
         "turns_off": "schaltet aus",
         "starts": "startet",
@@ -97,8 +111,16 @@ def async_describe_events(
         texts = _texts()
         alarm = dt_util.parse_datetime(event.data[ATTR_ALARM])
         assert alarm is not None
-        name = texts["wakeup"].format(alarm=f"{dt_util.as_local(alarm):%H:%M}")
-        return _entry(event, name, texts["starts"])
+        reason = event.data.get(ATTR_REASON)
+        name = texts["wakeup" if reason is None else f"wakeup_{reason}"].format(
+            alarm=f"{dt_util.as_local(alarm):%H:%M}"
+        )
+        message = {
+            REASON_SNOOZE_DIM: "dims",
+            REASON_SNOOZE_OFF: "turns_off",
+            REASON_DISMISS: "turns_off",
+        }.get(reason, "starts")
+        return _entry(event, name, texts[message])
 
     async_describe_event(DOMAIN, EVENT_MOTION, _describe_motion)
     async_describe_event(DOMAIN, EVENT_WAKEUP, _describe_wakeup)

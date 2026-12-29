@@ -22,22 +22,36 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.start import async_at_started
 
-from .const import DOMAIN
+from .const import DOMAIN, WAKEUP_SOURCE_SAA
 from .motion import motion_settings_from_options
 from .wakeup import wakeup_settings_from_options
+from .wakeup_saa import SAA_ENTITIES, saa_entities
 
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_PREFIX = "missing_entities_"
 
 
-def _configured(data: Mapping[str, Any]) -> list[str]:
-    """All entities a light group uses, without duplicates."""
+def _configured(hass: HomeAssistant, data: Mapping[str, Any]) -> list[str]:
+    """All entities a light group uses, without duplicates.
+
+    For Sleep as Android these are the used entities of the selected device; an
+    entity the device does not have is listed by its name and counts as missing.
+    """
     entities: list[str] = list(data.get(CONF_ENTITIES, []))
     if motion := motion_settings_from_options(data):
         entities += motion.entities
     if wakeup := wakeup_settings_from_options(data):
-        entities.append(wakeup.alarm_sensor)
+        if wakeup.source == WAKEUP_SOURCE_SAA:
+            assert wakeup.saa_device is not None
+            found = saa_entities(hass, wakeup.saa_device)
+            entities += [
+                found.get(key, f"Sleep as Android: {domain} {key}")
+                for key, domain in SAA_ENTITIES.items()
+            ]
+        else:
+            assert wakeup.alarm_sensor is not None
+            entities.append(wakeup.alarm_sensor)
         if wakeup.person:
             entities.append(wakeup.person)
     return list(dict.fromkeys(entities))
@@ -75,7 +89,7 @@ def async_check_missing(
     """
     if hass.state is not CoreState.running:
         return
-    missing = [e for e in _configured(entry.options) if _is_missing(hass, e)]
+    missing = [e for e in _configured(hass, entry.options) if _is_missing(hass, e)]
     if disabled or not missing:
         async_delete_missing_issue(hass, group_id)
         return
@@ -124,7 +138,7 @@ def async_watch_missing(
 
     @callback
     def _is_configured(*entity_ids: str | None) -> bool:
-        configured = _configured(entry.options)
+        configured = _configured(hass, entry.options)
         return any(entity_id in configured for entity_id in entity_ids)
 
     @callback
@@ -135,6 +149,10 @@ def async_watch_missing(
 
     @callback
     def _registry_filter(data: Mapping[str, Any]) -> bool:
+        wakeup = wakeup_settings_from_options(entry.options)
+        # A removed entity is not resolved from the device anymore
+        if wakeup and wakeup.saa_device and data["entity_id"].startswith(("event.", "sensor.")):
+            return True
         return _is_configured(data["entity_id"], data.get("old_entity_id"))
 
     @callback

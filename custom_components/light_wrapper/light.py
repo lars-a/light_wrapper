@@ -58,6 +58,7 @@ from .const import (
     CONF_DEFAULT_TRANSITION_ON,
     CONF_ICON_OFF,
     CONF_ICON_ON,
+    WAKEUP_SOURCE_SAA,
     DEFAULT_ICON,
     DEFAULT_KEYS,
     MAX_BRIGHTNESS_PCT,
@@ -74,6 +75,7 @@ from .capabilities import member_capabilities
 from .entity import clamp, color_temp_range, device_info
 from .motion import ATTR_TURNED_ON_BY_MOTION, MotionController
 from .wakeup import ATTR_WAKEUP_ACTIVE, WakeupController
+from .wakeup_saa import SleepAsAndroidWakeupController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -282,9 +284,16 @@ class LightWrapperLight(LightEntity, RestoreEntity):
                 and self._attr_is_on
                 and last_state.attributes.get(ATTR_WAKEUP_ACTIVE)
             )
-            self._wakeup = WakeupController(self.hass, self, self._data)
+            controller = (
+                SleepAsAndroidWakeupController
+                if self._data.wakeup.source == WAKEUP_SOURCE_SAA
+                else WakeupController
+            )
+            self._wakeup = controller(self.hass, self, self._data)
             self.async_on_remove(self._wakeup.async_stop)
-            self._wakeup.async_start(resume=resume)
+            self._wakeup.async_start(
+                resume=resume, restored=last_state.attributes if last_state else None
+            )
 
     # ----------------------------------------------------------------- state
 
@@ -303,7 +312,7 @@ class LightWrapperLight(LightEntity, RestoreEntity):
         if self._motion is not None:
             attrs[ATTR_TURNED_ON_BY_MOTION] = self._motion.turned_on_by_motion
         if self._wakeup is not None:
-            attrs[ATTR_WAKEUP_ACTIVE] = self._wakeup.active
+            attrs.update(self._wakeup.attributes)
         return attrs
 
     @callback

@@ -22,6 +22,7 @@ from .const import (
     CONF_OUTDOOR_ON,
     CONF_WAKEUP_BRIGHTNESS_END,
     CONF_WAKEUP_BRIGHTNESS_START,
+    CONF_WAKEUP_BRIGHTNESS_WINDOW,
     CONF_WAKEUP_COLOR_TEMP_END,
     CONF_WAKEUP_COLOR_TEMP_START,
     CONF_WAKEUP_DURATION,
@@ -41,6 +42,7 @@ from .const import (
     MIN_TRANSITION,
     TRANSITION_KEYS,
     TRANSITION_STEP,
+    WAKEUP_SOURCE_SAA,
 )
 from .capabilities import member_capabilities
 from .entity import LightWrapperSettingEntity, clamp, color_temp_range
@@ -83,9 +85,10 @@ async def async_setup_entry(
                 )
             )
         if data.wakeup is not None:
-            async_add_entities(
-                (number_class(entry, group_id) for number_class in _WAKEUP_NUMBER_CLASSES)
-            )
+            classes = list(_WAKEUP_NUMBER_CLASSES)
+            if data.wakeup.source == WAKEUP_SOURCE_SAA:
+                classes.append(WakeupBrightnessWindowNumber)
+            async_add_entities((number_class(entry, group_id) for number_class in classes))
 
 
 def _motion_number_classes(motion: MotionSettings) -> list[type[_MotionNumber]]:
@@ -306,6 +309,15 @@ class WakeupBrightnessEndNumber(_WakeupBrightnessNumber):
     _attribute = "brightness_end"
     _attr_translation_key = "wakeup_brightness_end"
     _attr_icon = "mdi:brightness-7"
+
+
+class WakeupBrightnessWindowNumber(_WakeupBrightnessNumber):
+    """Brightness at the start of the smart wake-up period (Sleep as Android only)."""
+
+    _option_key = CONF_WAKEUP_BRIGHTNESS_WINDOW
+    _attribute = "brightness_window"
+    _attr_translation_key = "wakeup_brightness_window"
+    _attr_icon = "mdi:brightness-5"
 
 
 class _WakeupColorTempNumber(_MemberColorTempNumber, _WakeupNumber):

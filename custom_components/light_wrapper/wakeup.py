@@ -1,10 +1,11 @@
 """Wake-up light: brighten a light group slowly before an alarm.
 
 The alarm time comes from a timestamp sensor (e.g. the next alarm of a
-phone's companion app). The wake-up light starts the configured duration
-before the alarm and changes brightness and color temperature step by step
-from the start to the end values; at the alarm time the end values are
-reached and the group stays on.
+phone's companion app) or from Sleep as Android (see wakeup_saa.py). With a
+sensor, the wake-up light starts the configured duration before the alarm and
+changes brightness and color temperature step by step from the start to the
+end values; at the alarm time the end values are reached and the group stays
+on.
 
 - It only starts while the person (optional) is at home, and only if the
   group is off at the start time (a light someone turned on is left alone).
@@ -30,7 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -57,22 +58,36 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_ALARM,
+    ATTR_REASON,
     CONF_WAKEUP_ALARM_SENSOR,
     CONF_WAKEUP_BRIGHTNESS_END,
     CONF_WAKEUP_BRIGHTNESS_START,
+    CONF_WAKEUP_BRIGHTNESS_WINDOW,
     CONF_WAKEUP_COLOR_TEMP_END,
     CONF_WAKEUP_COLOR_TEMP_START,
+    CONF_WAKEUP_DISMISS,
     CONF_WAKEUP_DURATION,
     CONF_WAKEUP_ENABLED,
     CONF_WAKEUP_PERSON,
     CONF_WAKEUP_RESTART_JUMP,
+    CONF_WAKEUP_RING_TRANSITION,
+    CONF_WAKEUP_SAA_DEVICE,
+    CONF_WAKEUP_SNOOZE,
+    CONF_WAKEUP_SNOOZE_BRIGHTNESS,
+    CONF_WAKEUP_SOURCE,
     DEFAULT_WAKEUP_ENABLED,
     EVENT_WAKEUP,
     FALLBACK_WAKEUP_BRIGHTNESS_END,
     FALLBACK_WAKEUP_BRIGHTNESS_START,
+    FALLBACK_WAKEUP_BRIGHTNESS_WINDOW,
     FALLBACK_WAKEUP_COLOR_TEMP_END,
     FALLBACK_WAKEUP_COLOR_TEMP_START,
     FALLBACK_WAKEUP_DURATION,
+    FALLBACK_WAKEUP_RING_TRANSITION,
+    FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS,
+    WAKEUP_ACTION_KEEP,
+    WAKEUP_SOURCE_SAA,
+    WAKEUP_SOURCE_SENSOR,
     WAKEUP_STEP_INTERVAL,
 )
 
@@ -93,11 +108,50 @@ def _utcnow() -> datetime:
     return dt_util.utcnow()
 
 
+def parse_time(value: Any) -> datetime | None:
+    """A timestamp string as a UTC time; None if it is not one."""
+    if not isinstance(value, str) or value in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
+        return None
+    if (parsed := dt_util.parse_datetime(value)) is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
+    return dt_util.as_utc(parsed)
+
+
+class Point(NamedTuple):
+    """Values the ramp reaches at a time."""
+
+    time: datetime
+    brightness: float  # %
+    kelvin: float
+
+
+def interpolate(points: list[Point], when: datetime) -> tuple[float, float]:
+    """(brightness %, color temperature K) of a ramp at a time, linear between points."""
+    if when <= points[0].time:
+        return points[0].brightness, points[0].kelvin
+    for previous, point in zip(points, points[1:]):
+        if when < point.time:
+            part = (when - previous.time) / (point.time - previous.time)
+            return (
+                previous.brightness + (point.brightness - previous.brightness) * part,
+                previous.kelvin + (point.kelvin - previous.kelvin) * part,
+            )
+    return points[-1].brightness, points[-1].kelvin
+
+
+def to_brightness(percent: float) -> int:
+    """Percent as a brightness of 1–255."""
+    return max(1, round(percent * 255 / 100))
+
+
 @dataclass(frozen=True)
 class WakeupSettings:
     """Wake-up light settings of a light group."""
 
-    alarm_sensor: str
+    # Source "sensor": the alarm sensor; None with Sleep as Android
+    alarm_sensor: str | None = None
     restart_jump: int = 0  # minutes, 0 = every new alarm time restarts
     person: str | None = None
     duration: int = FALLBACK_WAKEUP_DURATION  # minutes
@@ -107,6 +161,14 @@ class WakeupSettings:
     color_temp_end: int = FALLBACK_WAKEUP_COLOR_TEMP_END  # K
     # The "Wake-up light" switch (no reload when it changes)
     enabled: bool = DEFAULT_WAKEUP_ENABLED
+    source: str = WAKEUP_SOURCE_SENSOR
+    # Source "Sleep as Android"
+    saa_device: str | None = None
+    brightness_window: int = FALLBACK_WAKEUP_BRIGHTNESS_WINDOW  # %
+    ring_transition: int = FALLBACK_WAKEUP_RING_TRANSITION  # seconds
+    snooze: str = WAKEUP_ACTION_KEEP
+    snooze_brightness: int = FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS  # %
+    dismiss: str = WAKEUP_ACTION_KEEP
 
     @property
     def window(self) -> timedelta:
@@ -114,24 +176,42 @@ class WakeupSettings:
 
     def structure(self) -> tuple[Any, ...]:
         """Everything that requires a reload when it changes (listeners depend on it)."""
-        return (self.alarm_sensor,)
+        return (self.source, self.alarm_sensor, self.saa_device)
 
-    def values_at(self, progress: float) -> tuple[int, int]:
-        """(brightness 1–255, color temperature K) at a progress of 0–1."""
-        progress = min(1.0, max(0.0, progress))
-        pct = self.brightness_start + (self.brightness_end - self.brightness_start) * progress
-        kelvin = self.color_temp_start + (self.color_temp_end - self.color_temp_start) * progress
-        return max(1, round(pct * 255 / 100)), round(kelvin)
+    @property
+    def start_point(self) -> tuple[float, float]:
+        return self.brightness_start, self.color_temp_start
+
+    @property
+    def end_point(self) -> tuple[float, float]:
+        return self.brightness_end, self.color_temp_end
+
+    @property
+    def window_point(self) -> tuple[float, float]:
+        """Values at the begin of the smart wake-up window.
+
+        The color temperature is as far on its way as the brightness.
+        """
+        span = self.brightness_end - self.brightness_start
+        part = (self.brightness_window - self.brightness_start) / span if span else 0.5
+        part = min(1.0, max(0.0, part))
+        kelvin = self.color_temp_start + (self.color_temp_end - self.color_temp_start) * part
+        return self.brightness_window, kelvin
 
 
 def wakeup_settings_from_options(options: Mapping[str, Any]) -> WakeupSettings | None:
-    """Wake-up settings of a group; None if it has no alarm sensor."""
-    sensor = options.get(CONF_WAKEUP_ALARM_SENSOR)
-    if not sensor:
+    """Wake-up settings of a group; None if it has no alarm source."""
+    source = options.get(CONF_WAKEUP_SOURCE, WAKEUP_SOURCE_SENSOR)
+    sensor = device = None
+    if source == WAKEUP_SOURCE_SAA:
+        device = options.get(CONF_WAKEUP_SAA_DEVICE)
+    else:
+        sensor = options.get(CONF_WAKEUP_ALARM_SENSOR)
+    if not sensor and not device:
         return None
     return WakeupSettings(
         alarm_sensor=sensor,
-        restart_jump=int(options.get(CONF_WAKEUP_RESTART_JUMP, 0)),
+        restart_jump=int(options.get(CONF_WAKEUP_RESTART_JUMP, 0)) if sensor else 0,
         person=options.get(CONF_WAKEUP_PERSON) or None,
         duration=int(options.get(CONF_WAKEUP_DURATION, FALLBACK_WAKEUP_DURATION)),
         brightness_start=int(
@@ -143,11 +223,24 @@ def wakeup_settings_from_options(options: Mapping[str, Any]) -> WakeupSettings |
         ),
         color_temp_end=int(options.get(CONF_WAKEUP_COLOR_TEMP_END, FALLBACK_WAKEUP_COLOR_TEMP_END)),
         enabled=bool(options.get(CONF_WAKEUP_ENABLED, DEFAULT_WAKEUP_ENABLED)),
+        source=source,
+        saa_device=device,
+        brightness_window=int(
+            options.get(CONF_WAKEUP_BRIGHTNESS_WINDOW, FALLBACK_WAKEUP_BRIGHTNESS_WINDOW)
+        ),
+        ring_transition=int(
+            options.get(CONF_WAKEUP_RING_TRANSITION, FALLBACK_WAKEUP_RING_TRANSITION)
+        ),
+        snooze=options.get(CONF_WAKEUP_SNOOZE, WAKEUP_ACTION_KEEP),
+        snooze_brightness=int(
+            options.get(CONF_WAKEUP_SNOOZE_BRIGHTNESS, FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS)
+        ),
+        dismiss=options.get(CONF_WAKEUP_DISMISS, WAKEUP_ACTION_KEEP),
     )
 
 
 class WakeupController:
-    """Schedules and runs the wake-up light of a group."""
+    """Schedules and runs the wake-up light of a group with an alarm sensor."""
 
     def __init__(self, hass: HomeAssistant, light: LightWrapperLight, data: LightWrapperData) -> None:
         self._hass = hass
@@ -157,7 +250,7 @@ class WakeupController:
         # a snooze can still be recognized afterwards)
         self._alarm: datetime | None = None
         self._alarm_valid = False
-        self._unsub_state: CALLBACK_TYPE | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
         self._start_timer: CALLBACK_TYPE | None = None
         self._step_timer: CALLBACK_TYPE | None = None
         # The group was on since the last wake-up began (turning it off then
@@ -167,12 +260,19 @@ class WakeupController:
         # once the wake-up has finished)
         self._lit = False
         self._last_sent: tuple[int, int] | None = None
+        # (brightness %, color temperature K) of the last step
+        self._level: tuple[float, float] | None = None
         # Context of the running wake-up, shared with its activity entry
         self._context: Context | None = None
 
     @property
     def active(self) -> bool:
         return self._data.wakeup_active
+
+    @property
+    def attributes(self) -> dict[str, Any]:
+        """Attributes of the group light."""
+        return {ATTR_WAKEUP_ACTIVE: self.active}
 
     @property
     def _settings(self) -> WakeupSettings:
@@ -183,18 +283,35 @@ class WakeupController:
     # ----------------------------------------------------------------- lifecycle
 
     @callback
-    def async_start(self, *, resume: bool = False) -> None:
+    def async_start(
+        self, *, resume: bool = False, restored: Mapping[str, Any] | None = None
+    ) -> None:
         """Listen to the alarm sensor and schedule the current alarm.
 
         resume: a wake-up was running before the restart; continue it even
         though the group is on.
+        restored: attributes of the group light before the restart.
         """
         settings = self._settings
+        assert settings.alarm_sensor is not None
+        self._async_log_start(settings.alarm_sensor, resume)
+        self._unsubs.append(
+            async_track_state_change_event(
+                self._hass, [settings.alarm_sensor], self._async_sensor_changed
+            )
+        )
+        if (alarm := self._read_alarm()) is not None:
+            self._alarm, self._alarm_valid = alarm, True
+            self._async_schedule(resume=resume)
+
+    @callback
+    def _async_log_start(self, source: str, resume: bool) -> None:
+        settings = self._settings
         _LOGGER.debug(
-            "%s: wake-up light started (alarm sensor %s, person %s, %s min, %s-%s %%, "
+            "%s: wake-up light started (alarm from %s, person %s, %s min, %s-%s %%, "
             "%s-%s K, restart jump %s min, resume %s)",
             self._light.entity_id,
-            settings.alarm_sensor,
+            source,
             settings.person,
             settings.duration,
             settings.brightness_start,
@@ -204,18 +321,11 @@ class WakeupController:
             settings.restart_jump,
             resume,
         )
-        self._unsub_state = async_track_state_change_event(
-            self._hass, [settings.alarm_sensor], self._async_sensor_changed
-        )
-        if (alarm := self._read_alarm()) is not None:
-            self._alarm, self._alarm_valid = alarm, True
-            self._async_schedule(resume=resume)
 
     @callback
     def async_stop(self) -> None:
-        if self._unsub_state is not None:
-            self._unsub_state()
-            self._unsub_state = None
+        while self._unsubs:
+            self._unsubs.pop()()
         self._async_cancel_start()
         self._async_cancel_step()
         # No state write: the entity is being removed
@@ -279,23 +389,19 @@ class WakeupController:
         elif is_on is False and self._seen_on:
             self._seen_on = False
             self._lit = False
-            if self._data.wakeup_active:
-                _LOGGER.debug(
-                    "%s: turned off during the wake-up, stopping it", self._light.entity_id
-                )
-                self._async_stop_ramp(log=False)
+            self._async_turned_off_by_user()
+
+    @callback
+    def _async_turned_off_by_user(self) -> None:
+        if self._data.wakeup_active:
+            _LOGGER.debug("%s: turned off during the wake-up, stopping it", self._light.entity_id)
+            self._async_stop_ramp(log=False)
 
     # ----------------------------------------------------------------- decisions
 
     def _read_alarm(self) -> datetime | None:
         state = self._hass.states.get(self._settings.alarm_sensor)
-        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
-            return None
-        if (value := dt_util.parse_datetime(state.state)) is None:
-            return None
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=dt_util.get_default_time_zone())
-        return dt_util.as_utc(value)
+        return None if state is None else parse_time(state.state)
 
     def _has_begun(self, alarm: datetime) -> bool:
         """The wake-up window of this alarm has begun."""
@@ -317,26 +423,49 @@ class WakeupController:
         state = self._hass.states.get(person)
         return state is not None and state.state in HOME_STATES
 
+    def _points(self) -> list[Point] | None:
+        """The ramp: from the start values to the end values at the alarm time."""
+        if self._alarm is None:
+            return None
+        settings = self._settings
+        return [
+            Point(self._alarm - settings.window, *settings.start_point),
+            Point(self._alarm, *settings.end_point),
+        ]
+
+    def _may_begin(self, *, resume: bool) -> bool:
+        entity_id = self._light.entity_id
+        if not self._settings.enabled:
+            _LOGGER.debug("%s: wake-up light paused, no wake-up", entity_id)
+            return False
+        if not self._person_home():
+            _LOGGER.debug("%s: %s is not at home, no wake-up", entity_id, self._settings.person)
+            return False
+        if self._light.is_on and not resume and not self._lit:
+            _LOGGER.debug("%s: already on, no wake-up", entity_id)
+            return False
+        return True
+
     # ----------------------------------------------------------------- schedule and steps
 
     @callback
     def _async_schedule(self, *, resume: bool = False) -> None:
         """Start the wake-up at the start time, or now if the window has begun."""
         self._async_cancel_start()
-        alarm = self._alarm
-        if alarm is None:
+        points = self._points()
+        if points is None:
             return
         entity_id = self._light.entity_id
         now = _utcnow()
-        start = alarm - self._settings.window
-        if now >= alarm:
-            _LOGGER.debug("%s: alarm %s has passed, no wake-up", entity_id, alarm)
+        start, end = points[0].time, points[-1].time
+        if now >= end:
+            _LOGGER.debug("%s: alarm %s has passed, no wake-up", entity_id, end)
             return
         if now >= start:
-            _LOGGER.debug("%s: wake-up window of alarm %s has begun", entity_id, alarm)
+            _LOGGER.debug("%s: wake-up window of alarm %s has begun", entity_id, end)
             self._async_begin(resume=resume)
             return
-        _LOGGER.debug("%s: wake-up for alarm %s starts at %s", entity_id, alarm, start)
+        _LOGGER.debug("%s: wake-up for alarm %s starts at %s", entity_id, end, start)
 
         @callback
         def _start(_now: datetime) -> None:
@@ -348,56 +477,66 @@ class WakeupController:
     @callback
     def _async_begin(self, *, resume: bool) -> None:
         assert self._alarm is not None
-        entity_id = self._light.entity_id
-        if not self._settings.enabled:
-            _LOGGER.debug("%s: wake-up light paused, no wake-up", entity_id)
+        if not self._may_begin(resume=resume):
             return
-        if not self._person_home():
-            _LOGGER.debug("%s: %s is not at home, no wake-up", entity_id, self._settings.person)
-            return
-        if self._light.is_on and not resume and not self._lit:
-            _LOGGER.debug("%s: already on, no wake-up", entity_id)
-            return
-        _LOGGER.debug("%s: wake-up for alarm %s begins", entity_id, self._alarm)
+        _LOGGER.debug("%s: wake-up for alarm %s begins", self._light.entity_id, self._alarm)
+        self._async_activate(self._alarm)
+        self._async_step()
+
+    @callback
+    def _async_activate(self, alarm: datetime) -> None:
+        """Mark a wake-up as running and tell the activity list why."""
         self._data.async_set_wakeup_active(True)
         self._lit = True
         self._seen_on = bool(self._light.is_on)
         self._last_sent = None
+        self._level = None
+        self._async_fire(alarm)
+        self._light.async_write_ha_state()
+
+    @callback
+    def _async_fire(self, alarm: datetime, reason: str | None = None) -> None:
+        """Event with the context of the following commands (see logbook.py)."""
+        entity_id = self._light.entity_id
         self._context = Context()
-        data = {ATTR_ENTITY_ID: entity_id, ATTR_ALARM: self._alarm.isoformat()}
+        data = {ATTR_ENTITY_ID: entity_id, ATTR_ALARM: alarm.isoformat()}
+        if reason is not None:
+            data[ATTR_REASON] = reason
         _LOGGER.debug("%s: firing %s %s", entity_id, EVENT_WAKEUP, data)
         self._hass.bus.async_fire(EVENT_WAKEUP, data, context=self._context)
         self._light.async_set_context(self._context)
-        self._light.async_write_ha_state()
-        self._async_step()
 
     @callback
     def _async_step(self, _now: Any = None) -> None:
         """Send the next step; each step glides (transition) to the value at its end."""
         self._step_timer = None
-        alarm = self._alarm
-        if not self._data.wakeup_active or alarm is None:
+        points = self._points()
+        if not self._data.wakeup_active or points is None:
             return
-        settings = self._settings
         now = _utcnow()
-        start = alarm - settings.window
-        # The first step is sent at once, then each step targets the value at its end
-        target = (
-            now
-            if self._last_sent is None
-            else min(alarm, now + timedelta(seconds=WAKEUP_STEP_INTERVAL))
-        )
+        end = points[-1].time
+        # The first step is sent at once, then each step targets the value at
+        # its end, without passing a point of the ramp
+        target = now
+        if self._last_sent is not None:
+            target = now + timedelta(seconds=WAKEUP_STEP_INTERVAL)
+            target = min([target, *(point.time for point in points if point.time > now)])
         transition = (target - now).total_seconds() or None
-        values = settings.values_at((target - start) / settings.window)
+        self._level = interpolate(points, target)
+        values = to_brightness(self._level[0]), round(self._level[1])
         if values != self._last_sent:
             self._last_sent = values
             self._hass.async_create_task(self._async_send(*values, transition), eager_start=False)
-        if target >= alarm:
-            _LOGGER.debug("%s: wake-up finished", self._light.entity_id)
-            self._async_stop_ramp(log=False)
+        if target >= end:
+            self._async_ramp_finished()
             return
-        delay = transition or min(WAKEUP_STEP_INTERVAL, (alarm - now).total_seconds())
+        delay = transition or min(WAKEUP_STEP_INTERVAL, (end - now).total_seconds())
         self._step_timer = async_call_later(self._hass, delay, self._async_step)
+
+    @callback
+    def _async_ramp_finished(self) -> None:
+        _LOGGER.debug("%s: wake-up finished", self._light.entity_id)
+        self._async_stop_ramp(log=False)
 
     async def _async_send(self, brightness: int, kelvin: int, transition: float | None) -> None:
         # The entity forgets a context after a few seconds: set it for every step

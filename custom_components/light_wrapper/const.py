@@ -137,6 +137,12 @@ FALLBACK_TRANSITION = 0.5
 # from a start to an end brightness and color temperature. All keys live in
 # entry.options; they are collected in a section of the group dialog.
 CONF_WAKEUP_SECTION = "wakeup"
+# Where the alarm comes from: a timestamp sensor (default, not stored) or a
+# Sleep as Android device
+CONF_WAKEUP_SOURCE = "wakeup_source"
+WAKEUP_SOURCE_SENSOR = "sensor"
+WAKEUP_SOURCE_SAA = "sleep_as_android"
+WAKEUP_SOURCES = [WAKEUP_SOURCE_SENSOR, WAKEUP_SOURCE_SAA]
 CONF_WAKEUP_ALARM_SENSOR = "wakeup_alarm_sensor"
 # Optional (minutes, only stored when > 0): once a wake-up has started, a new
 # alarm time that is less than this much later than the previous one (e.g.
@@ -164,6 +170,38 @@ FALLBACK_WAKEUP_BRIGHTNESS_START = 1
 FALLBACK_WAKEUP_BRIGHTNESS_END = 100
 FALLBACK_WAKEUP_COLOR_TEMP_START = 2200
 FALLBACK_WAKEUP_COLOR_TEMP_END = 4000
+# Sleep as Android as the alarm source (only used with that source)
+SAA_DOMAIN = "sleep_as_android"
+CONF_WAKEUP_SAA_DEVICE = "wakeup_saa_device"
+# Brightness reached when the smart wake-up window begins (%)
+CONF_WAKEUP_BRIGHTNESS_WINDOW = "wakeup_brightness_window"
+# Seconds to reach the end values once the alarm rings
+CONF_WAKEUP_RING_TRANSITION = "wakeup_ring_transition"
+# What snoozing does: keep going, dim or turn off
+CONF_WAKEUP_SNOOZE = "wakeup_snooze"
+CONF_WAKEUP_SNOOZE_BRIGHTNESS = "wakeup_snooze_brightness"
+# What ending the alarm does: keep the light or turn it off
+CONF_WAKEUP_DISMISS = "wakeup_dismiss"
+WAKEUP_ACTION_KEEP = "keep"
+WAKEUP_ACTION_DIM = "dim"
+WAKEUP_ACTION_OFF = "off"
+WAKEUP_SNOOZE_ACTIONS = [WAKEUP_ACTION_KEEP, WAKEUP_ACTION_DIM, WAKEUP_ACTION_OFF]
+WAKEUP_DISMISS_ACTIONS = [WAKEUP_ACTION_KEEP, WAKEUP_ACTION_OFF]
+FALLBACK_WAKEUP_BRIGHTNESS_WINDOW = 40
+FALLBACK_WAKEUP_RING_TRANSITION = 60
+MAX_WAKEUP_RING_TRANSITION = 300
+FALLBACK_WAKEUP_SNOOZE_BRIGHTNESS = 20
+# Settings that only the one source uses; kept when the other one is selected
+WAKEUP_SENSOR_KEYS = (CONF_WAKEUP_ALARM_SENSOR, CONF_WAKEUP_RESTART_JUMP)
+WAKEUP_SAA_KEYS = (
+    CONF_WAKEUP_SAA_DEVICE,
+    CONF_WAKEUP_BRIGHTNESS_WINDOW,
+    CONF_WAKEUP_RING_TRANSITION,
+    CONF_WAKEUP_SNOOZE,
+    CONF_WAKEUP_SNOOZE_BRIGHTNESS,
+    CONF_WAKEUP_DISMISS,
+)
+
 # Seconds between two steps of the wake-up light (each step is sent with a
 # transition of this length to members that support transitions)
 WAKEUP_STEP_INTERVAL = 15
@@ -179,3 +217,8 @@ ATTR_ALARM = "alarm"
 REASON_MOTION = "motion"
 REASON_NO_MOTION = "no_motion"
 REASON_BRIGHT = "bright"
+# Reasons of the wake-up light (the planned start has none)
+REASON_RING = "ring"
+REASON_SNOOZE_DIM = "snooze_dim"
+REASON_SNOOZE_OFF = "snooze_off"
+REASON_DISMISS = "dismiss"

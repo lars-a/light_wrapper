@@ -90,7 +90,7 @@ class LightWrapperData:
     # Motion control; None if the group has no motion sensors
     motion: MotionSettings | None = None
     motion_enabled: bool = True
-    # Wake-up light; None if the group has no alarm sensor
+    # Wake-up light; None if the group has no alarm source
     wakeup: WakeupSettings | None = None
     # A wake-up is running (state, not a setting; set by the wake-up controller)
     wakeup_active: bool = False
@@ -475,7 +475,7 @@ def _structure(entry: ConfigEntry) -> Hashable:
 
     That is: a group's name and lights, which defaults are enabled (the number
     entities depend on that), which sensors and covers the motion control uses
-    (its entities and listeners depend on that) and the alarm sensor of the
+    (its entities and listeners depend on that) and the alarm source of the
     wake-up light. Pure value changes are not part of it.
     """
     options = entry.options
@@ -605,7 +605,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
         )
 
     if _structure(entry) != runtime.structure:
-        _LOGGER.debug("%s: name, lights, enabled defaults, motion sensors or alarm sensor changed, reloading", entry.title)
+        _LOGGER.debug("%s: name, lights, enabled defaults, motion sensors or alarm source changed, reloading", entry.title)
         await hass.config_entries.async_reload(entry.entry_id)
         return
     _LOGGER.debug("%s: settings changed, applying without a reload", entry.title)
