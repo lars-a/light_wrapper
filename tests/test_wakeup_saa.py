@@ -89,6 +89,8 @@ async def _next_alarm(hass: HomeAssistant, alarm: datetime) -> None:
 
 
 async def _event(hass: HomeAssistant, clock: Clock, entity_id: str, event_type: str) -> None:
+    # Every event has its own time (two with the same state would look like one)
+    clock.now += timedelta(milliseconds=1)
     hass.states.async_set(entity_id, clock.now.isoformat(), {"event_type": event_type})
     await hass.async_block_till_done()
 
