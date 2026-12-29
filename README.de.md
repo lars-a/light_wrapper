@@ -173,9 +173,13 @@ Im Abschnitt **Lichtwecker** des Gruppen-Dialogs wählst du einen **Weckzeit-Sen
 * **„Icon wenn an“** und **„Icon wenn aus“** (im Bearbeiten-Dialog der Gruppe, optional) legen das Icon der Gruppen-Lichtentität je Zustand fest; das Icon für aus gilt auch, solange der Zustand unbekannt ist. Ist eins nicht gesetzt, gilt das Standard-Icon `mdi:lightbulb-group`. Ein direkt an der Entität eingestelltes Icon hat Vorrang.
 * Aktive Standardwerte der Gruppe stehen zusätzlich als Attribute an der Lichtentität (`default_brightness_pct`, `default_color_temp_kelvin`, `default_transition_on`, `default_transition_off`). Globale Übergangszeiten erscheinen dort nicht.
 
+## Fehlende Entitäten
+
+Wird ein Licht, Sensor, Rollo oder eine Person, die in einer Gruppe eingestellt ist, gelöscht, umbenannt oder deaktiviert, erscheint unter **Einstellungen → Reparaturen** eine Meldung, je Gruppe eine, mit diesen Entitäten. Bearbeite die Gruppe oder stelle die Entitäten wieder her; die Meldung verschwindet dann von selbst. Entitäten, die nur nicht verfügbar sind (z. B. ein am Wandschalter ausgeschaltetes Licht), werden nicht gemeldet, ebenso wenig Gruppen, deren Gerät deaktiviert ist.
+
 ## Debug-Protokollierung
 
-Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, Neuladen, Entscheidungen von Bewegungssteuerung und Lichtwecker), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
+Um zu sehen, was die Integration tut (Befehle an die Lichter, angewendete Standardwerte und Übergänge, der zweite Farbtemperatur-Befehl, gemerkte Fähigkeiten, ausgeblendete Mitglieder, fehlende Entitäten, Neuladen, Entscheidungen von Bewegungssteuerung und Lichtwecker), aktiviere auf der Seite der Integration **Debug-Protokollierung aktivieren** oder ergänze in der `configuration.yaml`:
 
 ```yaml
 logger:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 import logging
 from typing import Any
 
@@ -29,6 +30,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.typing import ConfigType
 
 from .capabilities import async_keep_capabilities, async_setup_capabilities
+from .missing import async_check_missing, async_delete_missing_issues, async_watch_missing
 from .motion import MotionSettings, motion_enabled_from_options, motion_settings_from_options
 from .wakeup import WakeupSettings, wakeup_settings_from_options
 from .const import (
@@ -445,7 +447,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry)
         )
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
+    if not is_global(entry):
+        check = partial(_async_check_missing, hass, entry)
+        for unsub in async_watch_missing(hass, entry, check):
+            entry.async_on_unload(unsub)
     return True
+
+
+@callback
+def _async_check_missing(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Update the repair issues about missing entities."""
+    async_check_missing(hass, entry, _disabled_groups(hass, entry))
 
 
 def _device_listener(
@@ -472,6 +484,7 @@ def _device_listener(
         _async_update_hidden_members(
             hass, _hidden_members(hass, entry), _members(entry, hidden_only=True)
         )
+        _async_check_missing(hass, entry)
 
     return _changed
 
@@ -511,16 +524,23 @@ async def _async_update_listener(hass: HomeAssistant, entry: LightWrapperConfigE
             motion_enabled_from_options(subentry.data),
             wakeup_settings_from_options(subentry.data),
         )
+    if not is_global(entry):
+        # E.g. the person of the wake-up light changes without a reload
+        _async_check_missing(hass, entry)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Show the member lights again when the groups entry is deleted."""
     if not is_global(entry):
+        async_delete_missing_issues(hass)
         _async_update_hidden_members(hass, set(), _members(entry))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LightWrapperConfigEntry) -> bool:
     """Unload the config entry."""
+    # Not on a reload, which would forget that the user ignored an issue
+    if not is_global(entry) and entry.disabled_by is not None:
+        async_delete_missing_issues(hass)
     return await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
 
 

@@ -318,6 +318,12 @@
       }
     }
   },
+  "issues": {
+    "missing_entities": {
+      "title": "Light group \"{group}\": entities are missing",
+      "description": "These entities set in the light group \"{group}\" no longer exist (deleted or renamed) or are disabled:\n\n{entities}\n\nEdit the group on the \"Light groups\" entry and remove or replace them, or restore the entities. This issue then disappears by itself."
+    }
+  },
   "services": {
     "set_defaults": {
       "name": "Set defaults",

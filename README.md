@@ -173,9 +173,13 @@ In the **Wake-up light** section of the group's dialog you can pick an **alarm s
 * **"Icon when on"** and **"Icon when off"** (in the group's edit dialog, optional) set the group light's icon for each state; the off icon is also used while the state is unknown. If one is not set, the default icon `mdi:lightbulb-group` is used. An icon you set on the entity itself takes precedence.
 * The group's active defaults are also shown as attributes of the light entity (`default_brightness_pct`, `default_color_temp_kelvin`, `default_transition_on`, `default_transition_off`). Global transitions do not appear there.
 
+## Missing entities
+
+If a light, sensor, cover or person set in a group is deleted, renamed or disabled, an issue appears under **Settings → Repairs**, one per group, listing those entities. Edit the group or restore the entities; the issue then disappears by itself. Entities that are only unavailable (for example a light switched off at the wall) are not reported, and neither are groups whose device is disabled.
+
 ## Debug logging
 
-To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, reloads, decisions of the motion control and the wake-up light), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
+To see what the integration does (commands sent to the lights, defaults and transitions applied, the second color temperature command, remembered capabilities, hidden members, missing entities, reloads, decisions of the motion control and the wake-up light), enable **Enable debug logging** on the integration's page, or add this to `configuration.yaml`:
 
 ```yaml
 logger:
