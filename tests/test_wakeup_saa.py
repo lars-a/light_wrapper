@@ -208,6 +208,32 @@ async def test_ring_before_the_ramp(hass: HomeAssistant, clock, member_calls) ->
     assert member_calls.call_count > 0
 
 
+async def test_ring_ramp_starts_at_once(hass: HomeAssistant, clock, member_calls) -> None:
+    _entry, alarm = await _setup(hass, clock)
+    await _begin(hass, clock, alarm)
+    before = _last(member_calls)[1]["brightness"]
+
+    await _event(hass, clock, ALARM_CLOCK, "alert_start")
+    data = _last(member_calls)[1]
+    assert data["transition"] == 15
+    # A quarter of the way to the end values after the first step
+    assert abs(data["brightness"] - (before + (255 - before) / 4)) <= 4
+
+
+async def test_snooze_keeps_color_temperature(hass: HomeAssistant, clock, member_calls) -> None:
+    _entry, alarm = await _setup(
+        hass, clock, **{CONF_WAKEUP_SNOOZE: "dim", CONF_WAKEUP_SNOOZE_BRIGHTNESS: 20}
+    )
+    await _begin(hass, clock, alarm)
+    await _event(hass, clock, ALARM_CLOCK, "alert_start")
+    kelvin = _last(member_calls)[1]["color_temp_kelvin"]
+    assert kelvin < 4000
+
+    await _event(hass, clock, ALARM_CLOCK, "snooze_clicked")
+    data = _last(member_calls)[1]
+    assert (data["brightness"], data["color_temp_kelvin"]) == (51, kelvin)
+
+
 async def test_snooze_dims_and_ring_brightens(hass: HomeAssistant, clock, member_calls) -> None:
     _entry, alarm = await _setup(
         hass, clock, **{CONF_WAKEUP_SNOOZE: "dim", CONF_WAKEUP_SNOOZE_BRIGHTNESS: 20}

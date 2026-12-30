@@ -168,7 +168,7 @@ Richte den Webhook wie in der Dokumentation der Integration beschrieben ein und 
 * **Smarte Weckphase:** Sleep as Android kündigt sie 45 Minuten vorher an. Die **Dauer** zählt dann ab Beginn der Phase zurück (höchstens 45 min); dort ist die **Helligkeit zu Beginn der smarten Phase** (40 %) erreicht, danach geht es bis zur Weckzeit zu den Endwerten.
 * **Kein smarter Wecker** (oder die Ankündigung fehlt): Der Lichtwecker startet die Dauer vor der Weckzeit, wie mit einem Sensor.
 * **Wecker klingelt:** Auch wenn er früher klingelt, sind die Endwerte innerhalb des **Übergangs beim Klingeln** (60 s) erreicht.
-* **Schlummern:** Licht weiterlaufen lassen (Standard), auf eine eigene Helligkeit dimmen oder ausschalten. Klingelt der Wecker wieder, geht es auf die Endwerte.
+* **Schlummern:** Licht weiterlaufen lassen (Standard), auf eine eigene Helligkeit dimmen (die Farbtemperatur bleibt) oder ausschalten. Klingelt der Wecker wieder, geht es auf die Endwerte.
 * **Wecker beendet:** Licht anlassen (Standard) oder ausschalten. Auch Überspringen des Weckers oder Abstellen vor dem Klingeln beendet den Lichtwecker.
 * **Von Hand ausgeschaltet:** Die Gruppe bleibt aus, bis dieser Wecker beendet ist, auch nach dem Schlummern.
 * Der Lichtwecker läuft (`wakeup_active`), bis der Wecker beendet ist, höchstens eine Stunde nach dem letzten Wecker-Ereignis.

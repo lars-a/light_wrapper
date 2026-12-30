@@ -116,7 +116,7 @@
               "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen.",
               "wakeup_ring_transition": "So schnell werden die Endwerte erreicht, sobald der Wecker klingelt.",
               "wakeup_snooze": "Was beim Schlummern passiert. Klingelt der Wecker wieder, geht das Licht auf die Endwerte.",
-              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt.",
+              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt; die Farbtemperatur bleibt.",
               "wakeup_dismiss": "Was passiert, wenn der Wecker beendet wird."
             }
           }
@@ -258,7 +258,7 @@
               "wakeup_color_temp_end": "Farbtemperatur zur Weckzeit; nur an Lichter, die Farbtemperatur unterstützen.",
               "wakeup_ring_transition": "So schnell werden die Endwerte erreicht, sobald der Wecker klingelt.",
               "wakeup_snooze": "Was beim Schlummern passiert. Klingelt der Wecker wieder, geht das Licht auf die Endwerte.",
-              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt.",
+              "wakeup_snooze_brightness": "Darauf wird beim Schlummern gedimmt; die Farbtemperatur bleibt.",
               "wakeup_dismiss": "Was passiert, wenn der Wecker beendet wird."
             }
           }

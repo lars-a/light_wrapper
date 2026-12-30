@@ -168,7 +168,7 @@ Set up the webhook as described in the integration's documentation and enable th
 * **Smart wake-up period:** Sleep as Android announces it 45 minutes ahead. The **duration** then counts back from the start of the period (45 min at most), where the **brightness at the start of the smart period** (40 %) is reached; from there it goes on to the end values at the alarm time.
 * **No smart alarm** (or the announcement is missing): the wake-up light starts the duration before the alarm, as with a sensor.
 * **Alarm rings:** also when it rings early, the end values are reached within the **transition when the alarm rings** (60 s).
-* **Snoozing:** keep the light going (default), dim it to a brightness of its own or turn it off. When the alarm rings again, it goes to the end values.
+* **Snoozing:** keep the light going (default), dim it to a brightness of its own (the color temperature stays) or turn it off. When the alarm rings again, it goes to the end values.
 * **Alarm dismissed:** keep the light on (default) or turn it off. Skipping the alarm, or turning it off before it rings, ends the wake-up light too.
 * **Turned off by hand:** the group stays off until this alarm is dismissed, also after snoozing.
 * The wake-up light lasts (`wakeup_active`) until the alarm is dismissed, at most one hour after the last alarm event.

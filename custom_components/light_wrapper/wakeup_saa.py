@@ -373,13 +373,20 @@ class SleepAsAndroidWakeupController(WakeupController):
         if settings.snooze == WAKEUP_ACTION_DIM:
             self._snoozed = True
             self._async_cancel_step()
-            self._level = (settings.snooze_brightness, settings.color_temp_end)
+            # Only dim: a jump to another color temperature would wake
+            kelvin = settings.color_temp_end if self._level is None else self._level[1]
+            self._level = (settings.snooze_brightness, kelvin)
             self._async_fire(now, REASON_SNOOZE_DIM)
-            _LOGGER.debug("%s: snooze, dimming to %s %%", entity_id, settings.snooze_brightness)
+            _LOGGER.debug(
+                "%s: snooze, dimming to %s %% at %s K",
+                entity_id,
+                settings.snooze_brightness,
+                round(kelvin),
+            )
             self._hass.async_create_task(
                 self._async_send(
                     to_brightness(settings.snooze_brightness),
-                    settings.color_temp_end,
+                    round(kelvin),
                     SNOOZE_TRANSITION,
                 ),
                 eager_start=False,
@@ -463,6 +470,11 @@ class SleepAsAndroidWakeupController(WakeupController):
             self._async_schedule()
 
     # ----------------------------------------------------------------- ramp
+
+    @property
+    def _glides_at_once(self) -> bool:
+        # The ramp after the ring is short: no time to hold the current value
+        return self._ring is not None
 
     def _read_alarm(self) -> datetime | None:
         if (entity_id := self._entities.get(SAA_NEXT_ALARM)) is None:

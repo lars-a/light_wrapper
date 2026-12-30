@@ -506,6 +506,11 @@ class WakeupController:
         self._hass.bus.async_fire(EVENT_WAKEUP, data, context=self._context)
         self._light.async_set_context(self._context)
 
+    @property
+    def _glides_at_once(self) -> bool:
+        """The first step already moves towards the next value."""
+        return False
+
     @callback
     def _async_step(self, _now: Any = None) -> None:
         """Send the next step; each step glides (transition) to the value at its end."""
@@ -515,10 +520,10 @@ class WakeupController:
             return
         now = _utcnow()
         end = points[-1].time
-        # The first step is sent at once, then each step targets the value at
-        # its end, without passing a point of the ramp
+        # The first step usually sets the current value at once; all others
+        # target the value at their end, without passing a point of the ramp
         target = now
-        if self._last_sent is not None:
+        if self._last_sent is not None or (self._glides_at_once and end > now):
             target = now + timedelta(seconds=WAKEUP_STEP_INTERVAL)
             target = min([target, *(point.time for point in points if point.time > now)])
         transition = (target - now).total_seconds() or None

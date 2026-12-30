@@ -116,7 +116,7 @@
               "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature.",
               "wakeup_ring_transition": "How fast the end values are reached once the alarm rings.",
               "wakeup_snooze": "What happens when you snooze. When the alarm rings again, the light goes to the end values.",
-              "wakeup_snooze_brightness": "Dimmed to this while snoozing.",
+              "wakeup_snooze_brightness": "Dimmed to this while snoozing; the color temperature stays.",
               "wakeup_dismiss": "What happens when the alarm is dismissed."
             }
           }
@@ -258,7 +258,7 @@
               "wakeup_color_temp_end": "Color temperature at the alarm time; only for lights that support color temperature.",
               "wakeup_ring_transition": "How fast the end values are reached once the alarm rings.",
               "wakeup_snooze": "What happens when you snooze. When the alarm rings again, the light goes to the end values.",
-              "wakeup_snooze_brightness": "Dimmed to this while snoozing.",
+              "wakeup_snooze_brightness": "Dimmed to this while snoozing; the color temperature stays.",
               "wakeup_dismiss": "What happens when the alarm is dismissed."
             }
           }
